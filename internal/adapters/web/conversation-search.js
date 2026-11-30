@@ -8,6 +8,7 @@ window.OieRuntime.register('conversation-search',life=>{
  let lastSearchFocus=true;
  let archiveTimer=0, archiveController, contextController, archiveCursor='', archivePending=false, archiveFailed=false, localCoverage='';
  const {sender,fromDate,toDate}=form.elements;
+ const filters=form.querySelector('.oie-conversation-search-filters');
  const activeSearch=()=>Boolean(query.value.trim()||(sender?.value || '')||fromDate.value||toDate.value);
  const archiveSearch=()=>Boolean(query.value.trim())&&window.OieRoomArchive?.search()===true;
  const state=()=>({sender:(sender?.value || ''),fromDate:fromDate.value,toDate:toDate.value,
@@ -296,7 +297,19 @@ window.OieRuntime.register('conversation-search',life=>{
    if(archivePending)archiveTimer=life.timeout(()=>searchArchive(),350);
   }
  }
- function open(){if(!valid())return;const menu=document.getElementById('chat-options'),item=menu?.contains(document.activeElement)?document.activeElement:menu?.querySelector('[role=menuitem]');item?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));opened=true;root.hidden=false;root.dataset.searchOpen='true';address();query.focus({preventScroll:true});if(activeSearch()&&index<0)changed(0);}
+ function open(){
+  if(!valid())return;
+  const menu=document.getElementById('chat-options');
+  const item=menu?.contains(document.activeElement)?document.activeElement:menu?.querySelector('[role=menuitem]');
+  item?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  if(!opened)filters.open=Boolean(sender?.value||fromDate.value||toDate.value||retracted.checked||history.checked);
+  opened=true;
+  root.hidden=false;
+  root.dataset.searchOpen='true';
+  address();
+  query.focus({preventScroll:true});
+  if(activeSearch()&&index<0)changed(0);
+ }
  function close(){opened=false;root.hidden=true;root.dataset.searchOpen='false';abort();clearHighlights();address();controls();document.getElementById('chat-search-messages')?.focus({preventScroll:true});}
  life.on(document,'oie:history-pruned',event=>{
   if(!opened||event.detail.conversationId!==conversation)return;
@@ -317,7 +330,6 @@ window.OieRuntime.register('conversation-search',life=>{
  life.on(document,'click',event=>{const link=event.target.closest?.('[data-open-conversation-search]');if(link&&event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&(!link.dataset.searchConversation||link.dataset.searchConversation===conversation)){event.preventDefault();event.stopImmediatePropagation();window.dispatchEvent(new CustomEvent('drawer:close',{detail:{id:'details'}}));open()}},true);
  life.on(form,'submit',event=>{event.preventDefault();changed(0)});
  if(sender){
-  const filters=sender.closest('details');
   let loadingMembers=false;
   async function loadMembers(){
    if(!opened||!filters.open||loadingMembers)return;
