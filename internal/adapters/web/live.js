@@ -31,18 +31,39 @@ window.OieRuntime.register('live', (life, route) => {
     window.OieRuntime.memory.set('avatar-cache', avatarCache);
   }
   const avatarSources = avatarCache.sources, loadedAvatarAccounts = avatarCache.accounts;
+  const avatarReadTimes = new Map(), avatarEntryReadTimes = new Map();
+  const avatarPages = new WeakSet();
   const avatarKey = (account,address) => JSON.stringify([account,address]);
-  function readAvatars(root) {
+  function readAvatars(root,startedAt) {
+    // A live response can also reach the shared-content renderer after it was applied here.
+    if(avatarPages.has(root))return false;
     const data = root.querySelector('#oie-avatar-data');
-    if (!data) return;
-    const loaded = new Set([...data.querySelectorAll('[data-avatar-loaded-account]')].map(el=>el.dataset.avatarLoadedAccount));
+    if (!data) return false;
+    avatarPages.add(root);
+    // A complete account read can remove missing entries. A partial read only supersedes its own addresses.
+    const current = readAt=>startedAt===undefined||startedAt>=(readAt??-Infinity);
+    const loaded = new Set([...data.querySelectorAll('[data-avatar-loaded-account]')].map(el=>el.dataset.avatarLoadedAccount).filter(account=>current(avatarReadTimes.get(account))));
+    let changed = [...loaded].some(account=>!loadedAvatarAccounts.has(account));
     for (const account of loaded) loadedAvatarAccounts.add(account);
-    for (const key of avatarSources.keys()) if (loaded.has(JSON.parse(key)[0])) avatarSources.delete(key);
+    const sources = new Map();
     for (const entry of data.querySelectorAll('[data-avatar-entry]')) {
       const {accountId,address,hash} = entry.dataset;
-      if (/^[0-9a-f]{64}$/.test(hash)) avatarSources.set(avatarKey(accountId,address),'/ui/avatars/'+hash);
-      else if (!hash) avatarSources.delete(avatarKey(accountId,address));
+      const key = avatarKey(accountId,address);
+      if (!current(avatarReadTimes.get(accountId))||!current(avatarEntryReadTimes.get(key))||hash&&!/^[0-9a-f]{64}$/.test(hash)) continue;
+      sources.set(key,hash?'/ui/avatars/'+hash:'');
+      if(startedAt!==undefined&&!loaded.has(accountId))avatarEntryReadTimes.set(key,startedAt);
     }
+    for (const key of avatarSources.keys()) {
+      if (loaded.has(JSON.parse(key)[0]) && !sources.has(key) && current(avatarEntryReadTimes.get(key))) sources.set(key,'');
+    }
+    for (const [key,src] of sources) {
+      if ((avatarSources.get(key)||'') === src) continue;
+      if (src) avatarSources.set(key,src);
+      else avatarSources.delete(key);
+      changed = true;
+    }
+    if(startedAt!==undefined)for(const account of loaded)avatarReadTimes.set(account,startedAt);
+    return changed;
   }
   function applyAvatars(root = document) {
     for (const scope of root.querySelectorAll('[data-avatar-account]')) {
@@ -1810,7 +1831,7 @@ window.OieRuntime.register('live', (life, route) => {
         if(window.OieTimeline?.liveAttached)refreshAgain=true;
       }
       const contextNotice=document.querySelector('#context-notice'),newNotice=page.querySelector('#live-context-notice');if(contextNotice&&newNotice&&contextNotice.innerHTML!==newNotice.innerHTML)mutateDOM(contextNotice,newNotice.innerHTML);
-      readAvatars(page);
+      readAvatars(page,reactionStartedAt);
       const room=document.querySelector('#room-session-status'),nextRoom=page.querySelector('#live-room-session #room-session-status');
       if(room&&nextRoom){
         if(composer){
@@ -2024,11 +2045,11 @@ window.OieRuntime.register('live', (life, route) => {
     scheduleRefresh();
   });
   life.on(document,'oie:timeline-content',event=>{
-    const {page,rows}=event.detail;
+    const {page,rows,startedAt}=event.detail;
     if(!rows||editSession||lastEditReceipt)renderEditMarkers();
-    readAvatars(page);
-    if(rows){for(const row of rows)applyAvatars(row)}
-    else applyAvatars();
+    const avatarsChanged=page!==document&&readAvatars(page,startedAt);
+    if(!rows||avatarsChanged)applyAvatars();
+    else for(const row of rows)applyAvatars(row);
     localizeTimes(document,rows);
     if(highlightedMessage)document.querySelector(`#message-timeline [data-message-id="${CSS.escape(highlightedMessage)}"]`)?.classList.add('oie-reply-highlight');
   });

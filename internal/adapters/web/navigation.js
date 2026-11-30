@@ -641,6 +641,7 @@
    ctx.oieFavoritesQuery=ctx.sourceElement.elements.favoritesQuery.value;
   }
   ctx.oieStarGeneration=Number(document.body.dataset.starGeneration||0);
+  if(ctx.oieKind==='message-timeline')ctx.oieTimelineStartedAt=performance.now();
   if(ctx.oieKind==='conversation-pane'){
    ctx.oieScope=ctx.target.dataset.conversationScope;
    const url=new URL(ctx.request.action,location.href);
@@ -907,7 +908,7 @@
    }
    for(const node of [app(),document.body,document.getElementById('conversation-pane')])for(const key of ['firstUnread','focusMessage','contextNewer','contextMissing'])if(node)node.dataset[key]='';
    document.getElementById('context-notice')?.replaceChildren();
-   document.dispatchEvent(new CustomEvent('oie:timeline-latest',{detail:{root,page:ctx?.oieTimelinePage,generation:ctx?.oieStarGeneration}}));
+   document.dispatchEvent(new CustomEvent('oie:timeline-latest',{detail:{root,page:ctx?.oieTimelinePage,generation:ctx?.oieStarGeneration,startedAt:ctx?.oieTimelineStartedAt}}));
    upgrade(root);
   }
   else{

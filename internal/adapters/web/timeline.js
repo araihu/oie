@@ -301,10 +301,11 @@ window.OieRuntime.register('timeline',life=>{
  }
  const eventCursor=()=>window.OieEvents?.latest(document.body.dataset.eventCursor);
  function currentBuffer(buffer,url){
-  return buffer.url===url.href&&buffer.version===historyVersion&&buffer.eventCursor===eventCursor()&&performance.now()-buffer.startedAt<30000;
+  return window.OieEvents?.connected&&buffer.url===url.href&&buffer.version===historyVersion&&buffer.eventCursor===eventCursor()&&performance.now()-buffer.startedAt<30000;
  }
  function prefetchNext(direction){
-  if(!(direction==='older'?older:newer))return;
+  // While disconnected, the cursor cannot tell us that a buffered response is stale.
+  if(!window.OieEvents?.connected||!(direction==='older'?older:newer))return;
   const row=direction==='older'?root.querySelector(':scope>[data-message-source]'):rows().at(-1);
   if(!row||needsArchive(direction,{ms:Number(row.dataset.createdMs)}))return;
   const url=endpoint('page',direction,row.dataset.messageId);
@@ -637,7 +638,7 @@ window.OieRuntime.register('timeline',life=>{
   older=page.data.hasOlder==='true';newer=page.data.hasNewer==='true';liveAttached=true;
   sourceSelected=false;
   latestSnapshot=null;rememberLatest(page);updateJumpUnread(page);
-  hooks(event.detail.page||document,event.detail.generation,performance.now());
+  hooks(event.detail.page||document,event.detail.generation,event.detail.startedAt??performance.now());
   scrollLatest();controls();observe();
   // Arrivals can outpace the latest fragment while it is in flight.
   document.dispatchEvent(new Event('oie:refresh-request'));

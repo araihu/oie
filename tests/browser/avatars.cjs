@@ -85,7 +85,14 @@ function thumbnail(color){
   const inboxBounds=await inboxPeer.boundingBox();
   const draft='Keep this draft while profile photos arrive';await page.locator('#message-composer').fill(draft);
   await page.locator('[data-account-switcher]:visible').click();const choice=page.locator(`[data-switch-account="${other}"]:visible`);await choice.focus();
-  await page.evaluate(()=>{window.avatarFocus=document.activeElement;window.avatarRow=document.querySelector('[data-message-id]');const timeline=document.querySelector('#message-timeline');timeline.scrollTop=200;window.avatarScroll=timeline.scrollTop});
+  await page.evaluate(()=>{
+   window.avatarFocus=document.activeElement;
+   const timeline=document.querySelector('#message-timeline');
+   window.avatarRow=timeline.querySelector('[data-message-id]');
+   // Keep the reading position outside the older-page trigger while the photo loads.
+   timeline.scrollTop=timeline.clientHeight+100;
+   window.avatarScroll=timeline.scrollTop;
+  });
   const stack=page.locator('#chat-header .oie-avatar-stack'),initialsLayer=stack.locator('[data-avatar-initials]'),photoLayer=stack.locator('.oie-avatar-photo');
   const initialBounds=await stack.boundingBox();
   let releaseAvatar;
@@ -107,12 +114,23 @@ function thumbnail(color){
   assert.deepEqual(await stack.boundingBox(),initialBounds);
   await page.unroute(avatarURL);
   await until(async()=>await page.locator(`${own}:visible img`).first().evaluate(img=>img.naturalWidth>0),'late own avatar');
-  assert(await page.evaluate(()=>document.activeElement===window.avatarFocus));assert(await page.evaluate(()=>document.querySelector('[data-message-id]')===window.avatarRow));assert(await page.evaluate(()=>Math.abs(document.querySelector('#message-timeline').scrollTop-window.avatarScroll)<2));
+  assert(await page.evaluate(()=>document.activeElement===window.avatarFocus));assert(await page.evaluate(()=>document.querySelector('#message-timeline [data-message-id]')===window.avatarRow));assert(await page.evaluate(()=>Math.abs(document.querySelector('#message-timeline').scrollTop-window.avatarScroll)<2));
   assert.equal(await page.locator('#message-composer').inputValue(),draft);
   assert.equal(await page.locator(`[data-switch-account="${other}"]:visible img`).getAttribute('src'),'/ui/avatars/'+hashes[1]);
   assert.equal(await page.locator('#message-timeline [data-avatar-address="bob@fixture"] img').first().getAttribute('src'),'/ui/avatars/'+hashes[0]);
   findings.push('Late metadata updates own profile, open account menu, list/header and direct-message photos; menu focus, row identity, scroll and draft survive');
-  state.fail=true;emit();await new Promise(r=>setTimeout(r,500));assert.equal(await page.locator(peer).getAttribute('src'),'/ui/avatars/'+hashes[0]);state.fail=false;
+  // Let the history response be the first read to observe the new avatar.
+  set(account,'bob@fixture',hashes[1]);
+  await page.locator('[data-timeline-load="older"]').evaluate(button=>button.click());
+  await until(async()=>await page.locator('#message-timeline > [data-message-id]').count()===80,'older direct messages');
+  const retainedPhoto=page.locator(`[data-message-id="${id(130)}"] [data-avatar-address="bob@fixture"] img`);
+  await until(async()=>await retainedPhoto.getAttribute('src')==='/ui/avatars/'+hashes[1],'history page updates the retained message photo');
+  assert.equal(await page.locator(peer).getAttribute('src'),'/ui/avatars/'+hashes[1]);
+  assert.equal(await inboxPeer.locator('img').getAttribute('src'),'/ui/avatars/'+hashes[1]);
+  assert(await page.evaluate(()=>document.activeElement===window.avatarFocus));
+  assert.equal(await page.locator('#message-composer').inputValue(),draft);
+  findings.push('A history response can update the photo across new and retained bubbles, the header, and the inbox');
+  state.fail=true;emit();await new Promise(r=>setTimeout(r,500));assert.equal(await page.locator(peer).getAttribute('src'),'/ui/avatars/'+hashes[1]);state.fail=false;
   findings.push('A failed metadata request retains the current browser photo');
   set(account,'bob@fixture','');emit();await until(async()=>await page.locator(peer).count()===0,'explicit photo removal');assert(await page.locator('#chat-header [data-avatar-initials]').isVisible());
   await until(async()=>await inboxPeer.locator('img').count()===0,'inbox initials return after photo removal');
@@ -122,6 +140,47 @@ function thumbnail(color){
   await until(async()=>await page.locator(peer).evaluate(img=>getComputedStyle(img).display==='none'),'failed-image initials fallback');
   findings.push('Unavailable image falls back to initials');
   set(account,'bob@fixture',hashes[1]);emit();await until(async()=>await page.locator(peer).evaluate(img=>img.naturalWidth===8&&getComputedStyle(img).display!=='none'),'photo recovery');
+  const race=await context.newPage();
+  let releasePage, pageReady=false;
+  const pageGate=new Promise(resolve=>{releasePage=resolve});
+  try{
+   race.on('pageerror',error=>errors.push(error.message));
+   await race.route('**/ui/timeline?*',async route=>{
+    if(new URL(route.request().url()).searchParams.get('mode')!=='page')return route.continue();
+    const response=await route.fetch();
+    pageReady=true;
+    await pageGate;
+    await route.fulfill({response});
+   });
+   await race.goto(`${base}/?account=${account}&chat=${direct}&lang=en&theme=dark`);
+   await race.waitForFunction(()=>window.OieEvents.connected);
+   await race.locator('[data-timeline-load="older"]').evaluate(button=>button.click());
+   await until(()=>pageReady,'history response holds the previous avatar');
+   set(account,'bob@fixture',hashes[0]);emit();
+   const fresh='/ui/avatars/'+hashes[0];
+   await until(async()=>await race.locator(peer).getAttribute('src')===fresh,'live avatar arrives ahead of the older page');
+   await race.evaluate(()=>{
+    const sample=()=>{
+     const photo=selector=>document.querySelector(`${selector} [data-avatar-address="bob@fixture"]`)?.dataset.avatarSrc;
+     window.avatarFrames.push([photo('#chat-header'),photo('#message-timeline')]);
+     window.avatarFrame=requestAnimationFrame(sample);
+    };
+    window.avatarFrames=[];
+    sample();
+   });
+   releasePage();
+   await until(async()=>await race.locator('#message-timeline > [data-message-id]').count()===80,'held history response merges');
+   const frames=await race.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
+    cancelAnimationFrame(window.avatarFrame);
+    resolve(window.avatarFrames);
+   })));
+   assert(frames.length>1&&frames.every(frame=>frame.every(src=>src===fresh)),JSON.stringify(frames));
+   assert.equal(await race.locator(peer).getAttribute('src'),fresh);
+   // Shared content can rebuild from the mounted document after the live photo changes.
+   await race.evaluate(()=>document.dispatchEvent(new CustomEvent('oie:shared-append',{detail:{page:document}})));
+   assert.equal(await race.locator(peer).getAttribute('src'),fresh);
+  }finally{releasePage();await race.close()}
+  findings.push('A delayed history response cannot restore an avatar replaced by a newer live refresh');
   state.connection='not_connected';await page.keyboard.press('Escape');await page.locator('[data-account-switcher]:visible').click();await page.locator('[data-open-accounts]:visible').click();await page.locator(`[data-manage-account="${account}"]`).click();
   const password=page.locator('[data-connect-account] input[name=password]');await password.fill('unsent-form-value');await password.focus();set(account,'alice@fixture',hashes[1]);emit();
   await until(async()=>await page.locator(`.oie-account-detail-heading ${own} img`).getAttribute('src')==='/ui/avatars/'+hashes[1],'account-detail photo');assert.equal(await password.inputValue(),'unsent-form-value');assert(await password.evaluate(el=>document.activeElement===el));

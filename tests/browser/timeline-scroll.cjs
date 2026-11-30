@@ -70,7 +70,18 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
   localStorage.setItem('oie.device.auto-image-downloads.v1','false');
   localStorage.setItem('oie.device.auto-video-previews.v1','false');
   window.timelineToken=Math.random();
- });await context.route('**/*',route=>{const url=new URL(route.request().url());if(['http:','https:'].includes(url.protocol)&&url.origin!==base){external.push(url.href);route.abort()}else if(!config.buffer&&route.request().headers()['x-oie-timeline-prefetch'])route.abort();else route.continue()});const page=await context.newPage(),reads=[];let documents=0;page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.resourceType()==='document')documents++;const url=new URL(request.url());if(url.pathname==='/ui/timeline'&&!request.headers()['x-oie-timeline-prefetch'])reads.push(Object.fromEntries(url.searchParams))});debugPage=page;await page.goto(base+'/?'+new URLSearchParams({chat,lang:config.locale||'en',theme:config.theme||'dark',...params}));await until(async()=>await page.locator('#message-timeline > [data-message-id]').count()===(config.count??50),'initial bounded page');return{context,page,reads,documents:()=>documents,token:await page.evaluate(()=>window.timelineToken)}};
+ });
+ await context.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(['http:','https:'].includes(url.protocol)&&url.origin!==base){
+   external.push(url.href);
+   return route.abort();
+  }
+  if(!config.buffer&&route.request().headers()['x-oie-timeline-prefetch'])return route.abort();
+  if(url.pathname==='/ui/events'&&config.eventGate)return config.eventGate.then(()=>route.continue()).catch(()=>{});
+  return route.continue();
+ });
+ const page=await context.newPage(),reads=[];let documents=0;page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.resourceType()==='document')documents++;const url=new URL(request.url());if(url.pathname==='/ui/timeline'&&!request.headers()['x-oie-timeline-prefetch'])reads.push(Object.fromEntries(url.searchParams))});debugPage=page;await page.goto(base+'/?'+new URLSearchParams({chat,lang:config.locale||'en',theme:config.theme||'dark',...params}));await until(async()=>await page.locator('#message-timeline > [data-message-id]').count()===(config.count??50),'initial bounded page');return{context,page,reads,documents:()=>documents,token:await page.evaluate(()=>window.timelineToken)}};
  const rows=page=>page.locator('#message-timeline > [data-message-id]'),timeline=page=>page.locator('#message-timeline'),edge=(page,direction)=>page.locator(`[data-timeline-edge="${direction}"]`);
  const snapshot=async page=>{const actual=await rows(page).evaluateAll(nodes=>nodes.map(node=>({id:node.dataset.messageId,ms:Number(node.dataset.createdMs),account:node.dataset.messageAccount,conversation:node.dataset.messageConversation}))),order=new Map(logical().map((message,index)=>[message.id,index])),indices=actual.map(row=>order.get(row.id));assert(actual.length<=200,'timeline exceeded200 rows');assert.equal(new Set(actual.map(row=>row.id)).size,actual.length);for(let n=0;n<actual.length;n++){assert.notEqual(indices[n],undefined);assert.equal(actual[n].ms,positionTime(locate(actual[n].id)));assert.equal(actual[n].account,account);assert.equal(actual[n].conversation,chat);if(n)assert.equal(indices[n],indices[n-1]+1,'timeline has an ordering gap')}return{ids:actual.map(row=>row.id),indices,min:indices[0],max:indices.at(-1),count:actual.length}};
  const anchor=page=>timeline(page).evaluate(root=>{const bounds=root.getBoundingClientRect(),row=[...root.querySelectorAll(':scope > [data-message-id]')].find(row=>row.getBoundingClientRect().bottom>bounds.top+2);return{id:row.dataset.messageId,y:row.getBoundingClientRect().top}});
@@ -143,6 +154,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
     await route.continue().catch(()=>{});
    });
    try{
+    await page.waitForFunction(()=>window.OieEvents.connected);
     const first=await pageOnce(page,direction);
     await until(()=>speculative.length===1,'next history page prefetched');
     assert.equal(speculative[0],direction==='older'?first.ids[0]:first.ids.at(-1));
@@ -175,6 +187,35 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
    }finally{release();await context.close()}
   }
   findings.push('History prefetch stays off the DOM, shares an in-flight response in either direction, and upgrades the new rows.');
+  {
+   let releaseEvents;
+   const eventGate=new Promise(resolve=>{releaseEvents=resolve});
+   const {context,page,reads}=await open({message:messageAt(1500).id},{buffer:true,eventGate});
+   let prefetched=0;
+   page.on('request',request=>{
+    if(request.headers()['x-oie-timeline-prefetch'])prefetched++;
+   });
+   let revised;
+   try{
+    const first=await pageOnce(page,'older');
+    assert.equal(await page.evaluate(()=>window.OieEvents.connected),false);
+    revised=messageAt(first.min-1);
+    const text='Updated while the event stream is unavailable';
+    state.edits.set(revised.id,{originalText:text,revisionId:id(7000061)});
+    emit('message.updated',{message:project(revised)});
+    await pageOnce(page,'older');
+    assert.equal(await page.locator(`[data-message-id="${revised.id}"] [data-rendered-message]`).textContent(),text);
+    assert.equal(reads.filter(read=>read.mode==='page').length,2);
+    assert.equal(prefetched,0);
+   }finally{
+    if(revised)state.edits.delete(revised.id);
+    releaseEvents();
+    await context.close();
+   }
+  }
+  findings.push('Paging reads current history while the event stream is unavailable.');
+  await require('./fixtures/scoped-history-actions.cjs')({open,pageOnce,anchor:messageAt(1500).id,messages:[1450,1451,1452].map(index=>messageAt(index).id),aliasTarget:messageAt(1480).id,state});
+  findings.push('History page updates the shared controls for changed preview and star states.');
   await require('./live-message-append.cjs')({open,until,emit,messages,positions,conversation:conversations[0],state,id});
   if(process.env.OIE_LIVE_APPEND_ONLY==='1')return;
   let app=await open(),{page,context}=app;let bounds=await snapshot(page);assert.equal(bounds.min,2950);assert.equal(bounds.max,2999);const draft='Preserve my unfinished timeline draft 😀';await page.locator('#message-composer').fill(draft);

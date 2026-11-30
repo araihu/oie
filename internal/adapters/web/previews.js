@@ -75,10 +75,17 @@ window.OieRuntime.register('previews', life => {
       scope.closest('[data-message-id]')?.querySelector('#load-preview-' + CSS.escape(scope.dataset.previewId));
     if (action) syncLoadAction(action, scope);
   }
+  function syncSharedRefresh(scope) {
+    const button=scope.closest('[data-shared-item]')?.querySelector('[data-shared-actions] [id^="shared-refresh-"]');
+    if(button)button.disabled=scope.dataset.previewState==='queued'||scope.dataset.previewRefreshing==='true'||refreshing.has(scope.dataset.previewId);
+  }
+  function syncSharedRefreshes() {
+    for(const scope of document.querySelectorAll('[data-shared-item] [data-preview-kind="link"]'))syncSharedRefresh(scope);
+  }
   function syncLoadActions(rows) {
     for (const action of window.OieRuntime.queryRows(rows,loadActions)) syncLoadAction(action, imageForLoadAction(action));
   }
-  life.raf(()=>syncLoadActions());
+  life.raf(()=>{syncLoadActions();syncSharedRefreshes()});
   life.on(document, 'oie:image-preview-error', event => {
     const scope = event.target.closest('[data-preview-kind="image"]');
     if (scope) syncImageLoad(scope);
@@ -86,6 +93,7 @@ window.OieRuntime.register('previews', life => {
   life.on(document,'oie:actions-refreshed',event=>{
     const rows=event.detail?.rows;
     syncLoadActions(rows);
+    if(!rows)syncSharedRefreshes();
     for(const save of window.OieRuntime.queryRows(rows,'[data-message-menu-slot] [id^="save-preview-"]')){
       const scope=document.querySelector('[data-preview-id="'+CSS.escape(save.id.slice(13))+'"]');
       save.hidden=save.disabled=!scope?.dataset.previewFile;
@@ -113,6 +121,7 @@ window.OieRuntime.register('previews', life => {
     const save=scope.querySelector('[id^="save-preview-"]')||document.getElementById('save-preview-'+scope.dataset.previewId);
     if(save){save.disabled=!scope.dataset.previewFile;save.hidden=!scope.dataset.previewFile;}
     syncImageLoad(scope);
+    if(scope.dataset.previewKind==='link')syncSharedRefresh(scope);
     if(viewing===scope.dataset.previewId&&contextOf(scope)===viewerOrigin)updateViewer(scope);
   }
   function updateViewer(scope) {
