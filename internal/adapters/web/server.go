@@ -1158,7 +1158,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(503)
 			return
 		}
-		if err := infoFragment(v).Render(presentationContext(r.Context(), v), &buf); err != nil {
+		fragment := infoFragment(v)
+		if r.Header.Get("X-Oie-Fragment") == "search-senders" && v.InfoView == "participants" && v.Selected.Kind == "room" {
+			names := r.URL.Query()["knownSender"]
+			// The picker combines the opening page with the bounded live timeline.
+			if len(names) > 256 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			fragment = conversationSenderFragment(v, names)
+		}
+		if err := fragment.Render(presentationContext(r.Context(), v), &buf); err != nil {
 			w.WriteHeader(503)
 			return
 		}

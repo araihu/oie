@@ -7,7 +7,8 @@ window.OieRuntime.register('conversation-search',life=>{
  let opened=root.dataset.searchOpen==='true',epoch=0,selectionEpoch=0,timer=0,controller=null,busy=false,composing=false,hits=[],index=-1,next='',complete=false,lastCursor='',failure='',selected='',returnFocus=null;
  let lastSearchFocus=true;
  let archiveTimer=0, archiveController, contextController, archiveCursor='', archivePending=false, archiveFailed=false, localCoverage='';
- const {sender,fromDate,toDate}=form.elements;
+ const {fromDate,toDate}=form.elements;
+ let sender=form.elements.sender;
  const filters=form.querySelector('.oie-conversation-search-filters');
  const activeSearch=()=>Boolean(query.value.trim()||(sender?.value || '')||fromDate.value||toDate.value);
  const archiveSearch=()=>Boolean(query.value.trim())&&window.OieRoomArchive?.search()===true;
@@ -330,27 +331,57 @@ window.OieRuntime.register('conversation-search',life=>{
  life.on(document,'click',event=>{const link=event.target.closest?.('[data-open-conversation-search]');if(link&&event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&(!link.dataset.searchConversation||link.dataset.searchConversation===conversation)){event.preventDefault();event.stopImmediatePropagation();window.dispatchEvent(new CustomEvent('drawer:close',{detail:{id:'details'}}));open()}},true);
  life.on(form,'submit',event=>{event.preventDefault();changed(0)});
  if(sender){
-  let loadingMembers=false;
+  let loadingMembers=false,pendingPicker=null;
+  const picker=()=>sender.closest('[data-search-sender-picker]');
+  const trigger=()=>picker().querySelector('[role="combobox"]');
+  const timelineNames=()=>[...document.querySelectorAll('#message-timeline [data-message-sender-name]')].map(row=>row.dataset.messageSenderName);
+  const initialNames=timelineNames();
+  function applyMembers(){
+   if(!valid()||!pendingPicker||trigger().getAttribute('aria-expanded')==='true')return;
+   const focused=trigger()===document.activeElement,value=sender.value;
+   if(value&&!pendingPicker.querySelector('[data-sender-name="'+CSS.escape(value)+'"]')){
+    pendingPicker=null;
+    void loadMembers();
+    return;
+   }
+   const next=document.importNode(pendingPicker,true);
+   // DOMParser parses noscript as elements. The live page already has scripting enabled.
+   next.querySelector('noscript')?.remove();
+   pendingPicker=null;
+   picker().replaceWith(next);
+   sender=next.querySelector('[name="sender"]');
+   window.Alpine?.initTree(next);
+   sender.value=value;
+   sender.dispatchEvent(new Event('input',{bubbles:true}));
+   if(focused)trigger().focus({preventScroll:true});
+   observeTrigger();
+  }
+  const observer=new MutationObserver(()=>window.Alpine.nextTick(applyMembers));
+  function observeTrigger(){
+   observer.disconnect();
+   observer.observe(trigger(),{attributes:true,attributeFilter:['aria-expanded']});
+  }
+  observeTrigger();
+  life.cleanup(()=>observer.disconnect());
   async function loadMembers(){
    if(!opened||!filters.open||loadingMembers)return;
    loadingMembers=true;
    try {
-    const params=new URLSearchParams({chat:conversation,account,infoView:'participants',open:'details'});
-    const response=await life.fetch('/ui/info?'+params,{cache:'no-store'});
+    const params=new URLSearchParams({chat:conversation,account,infoView:'participants',open:'details',lang:document.documentElement.lang,chatSender:sender.value});
+    const names=new Set([...initialNames,...timelineNames()]);
+    for(const name of names)if(name)params.append('knownSender',name);
+    const response=await life.fetch('/ui/info?'+params,{cache:'no-store',headers:{'X-Oie-Fragment':'search-senders'}});
     if(!response.ok||!valid())return;
     const html=new DOMParser().parseFromString(await response.text(),'text/html');
-    const info=html.querySelector('#oie-info-fragment');
-    if(!valid()||info?.dataset.engineId!==engine||info.dataset.accountId!==account||info.dataset.conversationId!==conversation)return;
-    const names=new Set([...sender.options].slice(1).map(option=>option.value));
-    for(const row of info.querySelectorAll('[data-room-list-match]'))names.add(row.dataset.roomListMatch);
-    for(const row of document.querySelectorAll('#message-timeline [data-message-sender-name]'))names.add(row.dataset.messageSenderName);
-    const selected=sender.value;
-    sender.replaceChildren(sender.options[0],...[...names].filter(Boolean).sort((a,b)=>a.localeCompare(b)).map(name=>new Option(name,name,false,name===selected)));
-   }catch { /* The senders in the conversation are available offline. */ }
+    const next=html.querySelector('[data-search-sender-picker]'),scope=next?.parentElement.dataset;
+    if(!valid()||scope?.engineId!==engine||scope.accountId!==account||scope.conversationId!==conversation)return;
+    pendingPicker=next;
+    applyMembers();
+   }catch { /* Keep the options that are already available. */ }
    finally {loadingMembers=false}
   }
   life.on(filters,'toggle',loadMembers);
-  life.on(sender,'change',()=>changed(0));
+  life.on(form,'change',event=>{if(event.target===sender)changed(0)});
   if(opened&&filters.open)loadMembers();
  }
  for(const field of [fromDate,toDate])life.on(field,'change',()=>changed(0));
@@ -362,7 +393,12 @@ window.OieRuntime.register('conversation-search',life=>{
  life.on(retry,'click',()=>{returnFocus=retry;if(failure==='focus')select(index);else request(lastCursor,index<0?0:index+1,lastSearchFocus)});
  life.on(root,'keydown',event=>{
   if(!opened||event.defaultPrevented||event.isComposing||event.keyCode===229||composing||event.ctrlKey||event.metaKey||event.altKey)return;
-  if(event.key==='Escape'){event.preventDefault();close();return;}
+  if(event.key==='Escape'){
+   const picker=event.target.closest('[data-search-sender-picker]');
+   const trigger=picker?.querySelector('[aria-expanded="true"]');
+   if(trigger){trigger.focus({preventScroll:true});return}
+   event.preventDefault();close();return;
+  }
   if(event.target!==query)return;
   const direction=event.key==='Enter'?(event.shiftKey?newer:older):event.shiftKey?null:event.key==='ArrowDown'?older:event.key==='ArrowUp'?newer:null;
   if(direction){event.preventDefault();if(!direction.disabled)direction.click();}

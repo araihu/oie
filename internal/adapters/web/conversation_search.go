@@ -2,6 +2,7 @@ package web
 
 import (
 	_ "embed"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	_ "time/tzdata" // The hosted scratch image has no system zoneinfo.
 	"unicode/utf8"
 
+	"github.com/a-h/templ"
+	selectfield "github.com/araihu/goshtoso/components/select"
 	"github.com/araihu/oie/internal/adapters/httpapi/engineapi"
 )
 
@@ -29,25 +32,37 @@ type conversationSearchFilters struct {
 	Sender, FromDate, ToDate, TimeZone string
 }
 
-func senderChoices(messages []messageView, roster *engineapi.RoomParticipants, selected string) []string {
-	names := []string{}
-	if selected != "" {
-		names = append(names, selected)
+func senderOptions(text copy, names []string, roster *engineapi.RoomParticipants, selected string) []selectfield.Option {
+	photos := make(map[string]*string, len(names))
+	for _, name := range names {
+		photos[name] = nil
 	}
-	for _, message := range messages {
-		if name := message.Sender.DisplayName; name != "" {
-			names = append(names, name)
-		}
+	if selected != "" {
+		photos[selected] = nil
 	}
 	if roster != nil && roster.State == "available" {
 		for _, member := range roster.Participants {
-			if member.Nickname != "" {
-				names = append(names, member.Nickname)
-			}
+			photos[member.Nickname] = member.AvatarHash
 		}
 	}
-	slices.Sort(names)
-	return slices.Compact(names)
+	delete(photos, "")
+	options := []selectfield.Option{{Label: text.SearchAllSenders, Value: "", Selected: selected == ""}}
+	for _, name := range slices.Sorted(maps.Keys(photos)) {
+		options = append(options, selectfield.Option{
+			Label: name, Value: name, Selected: name == selected,
+			LabelAttrs: templ.Attributes{"data-sender-name": name},
+			Leading:    searchSenderAvatar(name, photos[name]),
+		})
+	}
+	return options
+}
+
+func messageSenderNames(messages []messageView) []string {
+	names := make([]string, 0, len(messages))
+	for _, m := range messages {
+		names = append(names, m.Sender.DisplayName)
+	}
+	return names
 }
 
 func (f conversationSearchFilters) active() bool {
@@ -112,7 +127,11 @@ func calendarBoundary(value string, loc *time.Location, nextDay bool) (*time.Tim
 }
 
 func readConversationFilters(q url.Values) conversationSearchFilters {
-	return conversationSearchFilters{Sender: strings.TrimSpace(q.Get("sender")), FromDate: q.Get("fromDate"), ToDate: q.Get("toDate"), TimeZone: q.Get("timeZone")}
+	sender := q.Get("sender")
+	if q.Has("nativeSender") {
+		sender = q.Get("nativeSender")
+	}
+	return conversationSearchFilters{Sender: strings.TrimSpace(sender), FromDate: q.Get("fromDate"), ToDate: q.Get("toDate"), TimeZone: q.Get("timeZone")}
 }
 
 func matchesConversationFilters(m engineapi.Message, sender string, from, before *time.Time) bool {

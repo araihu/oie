@@ -2,6 +2,8 @@ package web
 
 import (
  "strconv"
+ "github.com/araihu/goshtoso/components/avatar"
+ selectfield "github.com/araihu/goshtoso/components/select"
  "github.com/araihu/oie/internal/adapters/httpapi/engineapi"
  "github.com/araihu/goshtoso/components/button"
  "github.com/araihu/goshtoso/components/checkbox"
@@ -49,13 +51,7 @@ if v.Selected!=nil {
 templ conversationFilterFields(text copy, prefix string, filters conversationSearchFilters, room bool, messages []messageView, roster *engineapi.RoomParticipants) {
 <div class="oie-conversation-search-fields">
 if room {
-<div class="oie-search-sender"><label for={prefix+"-sender"}>{text.SearchSender}</label>
-<select id={prefix+"-sender"} name="sender">
-<option value="">{text.SearchAllSenders}</option>
-for _, name := range senderChoices(messages,roster,filters.Sender) {
-<option value={name} selected?={name==filters.Sender}>{name}</option>
-}
-</select></div>
+@conversationSenderPicker(text,prefix,filters.Sender,senderOptions(text,messageSenderNames(messages),roster,filters.Sender))
 }
 @textinput.TextInput(textinput.Config{ID:prefix+"-from",Name:"fromDate",Type:textinput.TypeDate,Label:text.SearchFromDate,Value:filters.FromDate})
 @textinput.TextInput(textinput.Config{ID:prefix+"-to",Name:"toDate",Type:textinput.TypeDate,Label:text.SearchToDate,Value:filters.ToDate})
@@ -68,4 +64,33 @@ templ conversationFilters(text copy, expanded bool) {
 <summary>{text.SearchFilters}</summary>
 { children... }
 </details>
+}
+
+templ searchSenderAvatar(name string, hash *string) {
+<span class="oie-room-participant-avatar" aria-hidden="true">
+ {{ cfg:=roomParticipantAvatarConfig(name,hash,avatar.SizeXS);cfg.RootClass="oie-search-sender-avatar" }}
+ @avatar.Avatar(cfg)
+</span>
+}
+
+templ conversationSenderPicker(text copy, prefix, selected string, options []selectfield.Option) {
+<div class="oie-search-sender" data-search-sender-picker>
+<div class="oie-search-sender-control">
+@selectfield.Select(selectfield.Config{ID:prefix+"-sender",Name:"sender",Label:text.SearchSender,Placeholder:text.SearchAllSenders,Options:options,InputAttrs:templ.Attributes{"value":selected},TriggerAttrs:templ.Attributes{"aria-label":text.SearchSender}})
+</div>
+<noscript>
+<label for={prefix+"-native-sender"}>{text.SearchSender}</label>
+<select id={prefix+"-native-sender"} name="nativeSender">
+for _, option := range options {
+<option value={option.Value} selected?={option.Selected}>{option.Label}</option>
+}
+</select>
+</noscript>
+</div>
+}
+
+templ conversationSenderFragment(v view,names []string) {
+<div data-engine-id={v.EngineID} data-conversation-id={v.Selected.Id} data-account-id={v.Selected.AccountId}>
+@conversationSenderPicker(v.Text,"chat-search",v.ConversationFilters.Sender,senderOptions(v.Text,names,v.InfoParticipants,v.ConversationFilters.Sender))
+</div>
 }
