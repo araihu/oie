@@ -16,6 +16,8 @@ These operations read retained local state. They do not fetch protocol archives,
 
 Pagination belongs to the conversation region, keeping the composer and conversation list in place. It uses app-owned HTML fragments composed from the existing public Goshtoso message components. Paging leaves addressable source URLs and browser history intact, deduplicates messages and rejects foreign or nonadvancing pages. Each mounted route owns its observers, requests and retries, which are disposed on navigation.
 
+While the reader moves toward a retained history boundary, paging can start one viewport before the edge. Short timelines use at most one third of the scrollable distance for each trigger. The edge controls still handle short lists, protected rows and explicit retries.
+
 For a foreground page load, the browser commits the response in an animation frame. Immediately before changing the rows, it locates the first visible message by binary search and records its pixel offset. It updates the page and its edge controls together, then restores the anchor once. Later media or composer resizes use the existing resize observer. Keeping the prepend and scroll correction in the same rendering frame also avoids a stale scroll position observed in iPhone Safari.
 
 Live snapshots must preserve the loaded window. A historical window cannot receive a disconnected latest page across an unloaded gap. Visible revisions and metadata can refresh through bounded reads of the existing interval. New arrivals follow the bottom only at a contiguous live edge; otherwise the shortcut takes the user to a fresh latest page.

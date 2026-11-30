@@ -10,6 +10,7 @@ window.OieRuntime.register('timeline',life=>{
  let unseenLiveMessages=false;
  let sourceSelected=!!document.body.dataset.focusMessage;
  let measuredScrollTop=root.scrollTop;
+ let lastTop=measuredScrollTop;
  let correctedScrollTop;
  let exhaustedArchiveEdge='';
  let latestSnapshot=null;
@@ -146,7 +147,10 @@ window.OieRuntime.register('timeline',life=>{
    }
   }
   measuredScrollTop=root.scrollTop;
-  if(measuredScrollTop!==previousTop)correctedScrollTop=measuredScrollTop;
+  if(measuredScrollTop!==previousTop){
+   correctedScrollTop=measuredScrollTop;
+   lastTop=measuredScrollTop;
+  }
   syncJump();
  }
  function correctAfterLayout(){
@@ -236,7 +240,10 @@ window.OieRuntime.register('timeline',life=>{
  async function request(mode,direction,manual=false,target='',options={}){let nextRequest,pageMerged=false;
   if(disposed||busy||!manual&&failed)return;if(mode==='page'&&!(direction==='older'?older||remoteOlder():newer))return;
   retryMode=mode;
-  if(mode==='page'&&!capacity(direction)){failed='paused';retryDirection=direction;controls();observe();return}
+  if(mode==='page'&&!capacity(direction)){
+   if(!options.early){failed='paused';retryDirection=direction;controls();observe()}
+   return;
+  }
   const before=current(),replyCheck=options.pendingReplies===true;
   const range=replyCheck?before.filter(item=>item.node.querySelector('[data-reply-unavailable]')):before;
   if(!range.length&&mode!=='context')return false;
@@ -495,13 +502,25 @@ window.OieRuntime.register('timeline',life=>{
  function loadArchiveAtTop(){
   if(root.scrollTop<=70&&!older&&remoteOlder()&&current().length)request('page','older');
  }
- let lastTop=root.scrollTop;
+ function loadApproachingPage(top,movedUp){
+  if(busy||failed||focusPending||!(movedUp?older:newer))return;
+  const height=root.clientHeight;
+  const range=root.scrollHeight-height;
+  // Read one viewport ahead, with disjoint trigger zones in a short timeline.
+  const lead=Math.min(height,range/3);
+  const distance=movedUp?top:range-top;
+  if(distance<=lead)request('page',movedUp?'older':'newer',false,'',{early:true});
+ }
  life.on(root,'scroll',()=>{
-  const top=root.scrollTop,movedUp=top<lastTop;
+  const top=root.scrollTop,delta=top-lastTop;
   const corrected=top===correctedScrollTop;
   lastTop=top;
   correctedScrollTop=undefined;
-  if(!corrected){capture();if(movedUp)loadArchiveAtTop()}
+  if(!corrected){
+   capture();
+   if(delta!==0)loadApproachingPage(top,delta<0);
+   if(delta<0)loadArchiveAtTop();
+  }
   if(!newer&&atBottom())delete document.body.dataset.firstUnread;
   syncJump();
  });

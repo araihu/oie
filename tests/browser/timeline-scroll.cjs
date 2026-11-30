@@ -78,6 +78,56 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
  const pageOnce=async(page,direction)=>{await until(async()=>await timeline(page).getAttribute('data-timeline-busy')==='false','settled previous timeline request');await timeline(page).evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));const before=await snapshot(page),history=await page.evaluate(()=>history.length),url=page.url(),position=await boundary(page,direction);await until(async()=>{const ids=await rows(page).evaluateAll(nodes=>nodes.map(node=>node.dataset.messageId));return direction==='older'?ids[0]!==before.ids[0]:ids.at(-1)!==before.ids.at(-1)},direction+' page');const after=await snapshot(page);assert.equal(after.count,Math.min(200,before.count+50));assert.equal(direction==='older'?after.min:after.max,direction==='older'?before.min-50:before.max+50);assert.equal(page.url(),url);assert.equal(await page.evaluate(()=>history.length),history);try{await until(async()=>Math.abs((await page.locator(`[data-message-id="${position.id}"]`).boundingBox()).y-position.y)<3,'stable '+direction+' anchor')}catch(error){console.error('Anchor delta',JSON.stringify({direction,before:{min:before.min,max:before.max,count:before.count},after:{min:after.min,max:after.max,count:after.count},expected:position,actual:await page.locator(`[data-message-id="${position.id}"]`).boundingBox(),scroll:await timeline(page).evaluate(root=>({top:root.scrollTop,height:root.scrollHeight,client:root.clientHeight}))}));throw error}return after};
  try{
   await until(async()=>{try{return(await fetch(base)).ok}catch{return false}},'BFF startup');
+  for(const [width,direction] of [[1280,'older'],[390,'newer']]){
+   const {context,page,reads}=await open({message:messageAt(1500).id},{width,touch:width===390,locale:width===390?'pt-BR':'en'});
+   const root=timeline(page),before=await snapshot(page);
+   const requests=()=>reads.filter(read=>read.mode==='page');
+   let releasePage,requested=false;
+   const gate=new Promise(resolve=>{releasePage=resolve});
+   await page.route('**/ui/timeline?*',async route=>{
+    const query=new URL(route.request().url()).searchParams;
+    if(query.get('mode')==='page'&&query.get('direction')===direction){
+     requested=true;
+     await gate;
+    }
+    await route.continue();
+   });
+   const scrollFromEdge=distance=>root.evaluate((node,{direction,distance})=>{
+    node.scrollTop=direction==='older'?distance:node.scrollHeight-node.clientHeight-distance;
+    return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   },{direction,distance});
+   try{
+    const viewportHeight=await root.evaluate(node=>node.clientHeight);
+    await scrollFromEdge(viewportHeight+150);
+    assert.equal(requests().length,0,'staying a viewport away does not page');
+    await scrollFromEdge(350);
+    await until(()=>requested,'early '+direction+' request');
+    assert.equal(await root.evaluate((node,direction)=>direction==='older'?node.scrollTop:node.scrollHeight-node.clientHeight-node.scrollTop,direction),350);
+    // Reverse while the response is in flight. The merge must anchor at the new position.
+    await scrollFromEdge(425);
+    const position=await anchor(page);
+    const visibleRow=page.locator(`[data-message-id="${position.id}"]`);
+    await visibleRow.evaluate(row=>{
+     window.earlyPageFrames=[];
+     function sample(){
+      window.earlyPageFrames.push(row.getBoundingClientRect().top);
+      window.earlyPageFrame=requestAnimationFrame(sample);
+     }
+     sample();
+    });
+    releasePage();
+    await until(async()=>await rows(page).count()===100&&await root.getAttribute('data-timeline-busy')==='false','earlier page mounted');
+    const frames=await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
+     cancelAnimationFrame(window.earlyPageFrame);
+     resolve(window.earlyPageFrames);
+    })));
+    assert(frames.length>1&&frames.every(y=>Math.abs(y-position.y)<=1),JSON.stringify({direction,position,frames}));
+    const after=await snapshot(page);
+    assert.equal(direction==='older'?after.min:after.max,direction==='older'?before.min-50:before.max+50);
+    assert.equal(requests().length,1,'a finished page does not start another without scrolling');
+   }finally{releasePage();await context.close()}
+  }
+  findings.push('Older and newer pages start before the edge, with one request in flight and a stable visible row after reversing direction.');
   await require('./live-message-append.cjs')({open,until,emit,messages,positions,conversation:conversations[0],state,id});
   if(process.env.OIE_LIVE_APPEND_ONLY==='1')return;
   let app=await open(),{page,context}=app;let bounds=await snapshot(page);assert.equal(bounds.min,2950);assert.equal(bounds.max,2999);const draft='Preserve my unfinished timeline draft 😀';await page.locator('#message-composer').fill(draft);
@@ -103,10 +153,11 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
   state.externalReplyOwner=messages.length-1;
   const jump=page.locator('[data-jump-latest]');
   await jump.waitFor({state:'visible'});
-  await timeline(page).evaluate(root=>{
-   root.scrollTop=300;
+  const historicalTop=await timeline(page).evaluate(root=>{
+   root.scrollTop=root.clientHeight+100;
    root.dispatchEvent(new Event('scroll'));
    window.jumpNodes=[root,document.getElementById('conversation-pane'),document.getElementById('message-composer')];
+   return root.scrollTop;
   });
   const historicalURL=page.url(),historicalHistory=await page.evaluate(()=>history.length);
   const jumpRoute=request=>['timeline','conversation'].includes(request.headers()['x-oie-fragment']);
@@ -118,7 +169,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
   await jump.click();
   await page.locator('[data-toast-container]').getByText('Could not open this view. Try again.',{exact:true}).waitFor();
   assert.deepEqual((await snapshot(page)).ids,beforeLive);
-  assert.equal(await timeline(page).evaluate(root=>root.scrollTop),300,'failed jump preserves the reading position');
+  assert.equal(await timeline(page).evaluate(root=>root.scrollTop),historicalTop,'failed jump preserves the reading position');
   await page.unroute(historicalURL,rejectJump);
   let releaseJump,jumpRequest;
   const jumpGate=new Promise(resolve=>{releaseJump=resolve;});
@@ -142,7 +193,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
   try{
    await jump.click();
    await until(()=>jumpRequest,'latest request held');
-   assert.equal(await timeline(page).evaluate(root=>root.scrollTop),300,'pending jump preserves the reading position');
+   assert.equal(await timeline(page).evaluate(root=>root.scrollTop),historicalTop,'pending jump preserves the reading position');
   }finally{releaseJump();}
   await until(async()=>await rows(page).count()===50&&await rows(page).last().getAttribute('data-message-id')===live.id,'natural historical window Jump to latest fetches current tail');
   await until(()=>timeline(page).evaluate(root=>Math.abs(root.scrollHeight-root.scrollTop-root.clientHeight)<=1),'same-URL historical jump reaches the bottom of the latest page');
@@ -150,7 +201,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
   const frames=await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{cancelAnimationFrame(window.jumpFrame);resolve(window.jumpFrames)})));
   assert(frames.some(frame=>frame.latest),'sampled the latest page');
   for(const frame of frames){
-   assert(Math.abs(frame.scroll-(frame.latest?frame.end:300))<=1,JSON.stringify(frame));
+   assert(Math.abs(frame.scroll-(frame.latest?frame.end:historicalTop))<=1,JSON.stringify(frame));
    for(const region of ['timeline','composer'])assert(frame[region].every((value,index)=>Math.abs(value-frames[0][region][index])<=1),JSON.stringify(frame));
   }
   assert.equal(jumpRequest.headers()['x-oie-fragment'],'timeline','historical jump uses the timeline fragment');
@@ -172,7 +223,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
   for(let n=0;n<4;n++)await pageOnce(page,'older');
   const mobileJump=page.getByRole('button',{name:'Ir para as mais recentes',exact:true});
   await mobileJump.waitFor();
-  await timeline(page).evaluate(root=>{root.scrollTop=300;root.dispatchEvent(new Event('scroll'))});
+  await timeline(page).evaluate(root=>{root.scrollTop=root.clientHeight+100;root.dispatchEvent(new Event('scroll'))});
   await mobileJump.tap();
   await until(async()=>await rows(page).count()===50&&await rows(page).last().getAttribute('data-message-id')===live.id&&
    await timeline(page).evaluate(root=>Math.abs(root.scrollHeight-root.scrollTop-root.clientHeight)<=1),'mobile historical jump reaches the last message and the bottom');
@@ -433,7 +484,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
    for(let n=0;n<roomForMessages;n++)followed=queueIncoming(9520000+n,'Incoming message before the window is full');
    await waitForTail(followed);
    assert.equal(await rows(page).count(),200);
-   await timeline(page).evaluate(root=>{root.scrollTop=180;root.dispatchEvent(new Event('scroll'));});
+   await timeline(page).evaluate(root=>{root.scrollTop=root.clientHeight+100;root.dispatchEvent(new Event('scroll'));});
    const pausedIncoming=queueIncoming(9530000,'Arrival while the oldest rows are visible');
    await until(async()=>await edge(page,'newer').getAttribute('data-state')==='paused','newer page pauses at capacity');
    await newMessages.waitFor();
@@ -551,7 +602,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
    assert.equal(await sourceRow.count(),1,'the old source remains mounted');
    await page.locator('#message-composer').fill(draft);
    await timeline(page).evaluate((root,leaveLive)=>{
-    root.scrollTop=leaveLive?300:root.scrollHeight-root.clientHeight-1200;
+    root.scrollTop=leaveLive?root.clientHeight+100:root.scrollHeight-root.clientHeight-1200;
     root.dispatchEvent(new Event('scroll'));
    },leaveLive);
    const originalPosition=await anchor(page),sourceURL=page.url();
