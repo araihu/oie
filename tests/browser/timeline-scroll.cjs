@@ -471,7 +471,11 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
    assert.equal(await composer.inputValue(),draft);
    assert(await composer.evaluate(input=>document.activeElement===input));
 
-   await page.mouse.wheel(0,100000);
+   // A large wheel can stop short while Chromium settles the new scroll range.
+   for(let gesture=0;gesture<3&&!await atBottom();gesture++){
+    await page.mouse.wheel(0,100000);
+    await timeline(page).evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   }
    await until(atBottom,'manually scrolling down reaches the latest message');
    await newMessages.waitFor({state:'hidden'});
    let followed;
