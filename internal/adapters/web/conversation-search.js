@@ -7,11 +7,32 @@ window.OieRuntime.register('conversation-search',life=>{
  let opened=root.dataset.searchOpen==='true',epoch=0,selectionEpoch=0,timer=0,controller=null,busy=false,composing=false,hits=[],index=-1,next='',complete=false,lastCursor='',failure='',selected='',returnFocus=null;
  let lastSearchFocus=true;
  let archiveTimer=0, archiveController, contextController, archiveCursor='', archivePending=false, archiveFailed=false, localCoverage='';
- const state=()=>({q:query.value.trim(),includeEditHistory:String(history.checked),includeRetracted:String(retracted.checked),engineId:engine,accountId:account,conversationId:conversation});
+ const {fromDate,toDate}=form.elements;
+ let sender=form.elements.sender;
+ const filters=form.querySelector('.oie-conversation-search-filters');
+ const activeSearch=()=>Boolean(query.value.trim()||(sender?.value || '')||fromDate?.value||toDate?.value);
+ const archiveSearch=()=>Boolean(query.value.trim())&&window.OieRoomArchive?.search()===true;
+ const state=()=>({sender:(sender?.value || ''),fromDate:fromDate?.value||'',toDate:toDate?.value||'',
+  timeZone:fromDate?.value||toDate?.value?(window.OieTime?.timeZone()||'UTC'):'',q:query.value.trim(),includeEditHistory:String(history.checked),includeRetracted:String(retracted.checked),engineId:engine,accountId:account,conversationId:conversation});
  const valid=()=>!life.signal.aborted&&root.isConnected&&document.body.dataset.engineId===engine&&document.body.dataset.accountId===account&&document.body.dataset.conversationId===conversation;
  const same=(request)=>{const current=state();return Object.keys(current).every(key=>current[key]===request[key])};
- function status(value){feedback.textContent=value||'';retry.hidden=!failure;}
- function controls(){older.disabled=busy||!opened||!hits.length||index+1>=hits.length&&!next&&!archiveCursor;newer.disabled=busy||!opened||index<=0;root.dataset.searchSelected=selected;root.dataset.searchIndex=String(index);root.dataset.searchLoaded=String(hits.length);root.dataset.searchComplete=String(complete);root.setAttribute('aria-busy',String(busy));if(!busy&&returnFocus){const previous=returnFocus;returnFocus=null;if(document.activeElement===document.body||document.activeElement===previous){const target=!previous.disabled&&!previous.hidden?previous:!newer.disabled?newer:query;target.focus({preventScroll:true})}}}
+ function status(value, result=false){
+  feedback.parentElement.classList.toggle('oie-search-inline-status',result||value===root.dataset.searchLoading||value===root.dataset.searchEmpty);
+  feedback.textContent=value||'';
+  retry.hidden=!failure;
+ }
+ function resultStatus(){
+  status(root.dataset.searchResultLabel+' '+(index+1)+(complete?' / '+hits.length:''),true);
+ }
+ const previousMatchLabel=older.getAttribute('aria-label');
+ function noMatchesStatus(){
+  return archivePending?root.dataset.searchLoading:archiveCursor?root.dataset.searchMoreHistory:root.dataset.searchEmpty;
+ }
+ function controls(){
+  const olderLabel=index+1>=hits.length&&!next&&archiveCursor?older.dataset.searchOlder:previousMatchLabel;
+  older.setAttribute('aria-label',olderLabel);
+  older.title=olderLabel;
+  older.disabled=busy||!opened||index+1>=hits.length&&!next&&(!archiveCursor||archivePending);newer.disabled=busy||!opened||index<=0;root.dataset.searchSelected=selected;root.dataset.searchIndex=String(index);root.dataset.searchLoaded=String(hits.length);root.dataset.searchComplete=String(complete);root.setAttribute('aria-busy',String(busy));if(!busy&&returnFocus&&!(returnFocus===older&&archivePending&&archiveCursor)){const previous=returnFocus;returnFocus=null;if(document.activeElement===document.body||document.activeElement===previous){const target=!previous.disabled&&!previous.hidden?previous:!newer.disabled?newer:query;target.focus({preventScroll:true})}}}
  const highlightName='oie-room-search';
  function clearHighlights(){
   CSS.highlights?.delete(highlightName);
@@ -156,12 +177,21 @@ window.OieRuntime.register('conversation-search',life=>{
    }
   }
  }
- function address(clearRevision=false){const url=new URL(location.href);if(opened){url.searchParams.set('chatSearch','1');if(query.value)url.searchParams.set('chatQuery',query.value);else url.searchParams.delete('chatQuery');if(history.checked)url.searchParams.set('chatIncludeHistory','true');else url.searchParams.delete('chatIncludeHistory');if(retracted.checked)url.searchParams.set('chatIncludeRetracted','true');else url.searchParams.delete('chatIncludeRetracted')}else for(const key of ['chatSearch','chatQuery','chatIncludeHistory','chatIncludeRetracted'])url.searchParams.delete(key);if(clearRevision||!opened)url.searchParams.delete('chatSearchRevision');window.OieNavigation?.addressSearch(url);}
+ function address(clearRevision=false){
+  const url=new URL(location.href);
+  const fields={chatSearch:'1',chatQuery:query.value,chatSender:sender?.value,chatFromDate:fromDate?.value,chatToDate:toDate?.value,
+   chatIncludeHistory:history.checked?'true':'',chatIncludeRetracted:retracted.checked?'true':''};
+  for(const [key,value] of Object.entries(fields)){
+   if(opened&&value)url.searchParams.set(key,value);else url.searchParams.delete(key);
+  }
+  if(clearRevision||!opened)url.searchParams.delete('chatSearchRevision');
+  window.OieNavigation?.addressSearch(url);
+ }
  function abort(){epoch++;selectionEpoch++;clearTimeout(timer);clearTimeout(archiveTimer);controller?.abort();archiveController?.abort();contextController?.abort();controller=null;busy=false;window.OieTimeline?.cancelFocus?.();}
  function reset(){hits=[];index=-1;selected='';next='';archiveCursor='';archivePending=false;archiveFailed=false;localCoverage='';complete=false;failure='';lastCursor='';excerpt.hidden=true;excerpt.textContent='';coverage.hidden=true;coverage.textContent='';clearHighlights();status('');controls();}
  function parse(html,request,cursor){
   const document=new DOMParser().parseFromString(html,'text/html'),envelope=document.querySelector('[data-message-search-response]');
-  if(!envelope||envelope.dataset.searchEngine!==engine||envelope.dataset.searchAccount!==account||envelope.dataset.searchConversation!==conversation||envelope.dataset.searchQuery!==request.q||envelope.dataset.searchHistory!==request.includeEditHistory||envelope.dataset.searchRetracted!==request.includeRetracted||envelope.dataset.searchCursor!==cursor||envelope.dataset.searchState!=='ready')throw Error('scope');
+  if(!envelope||envelope.dataset.searchEngine!==engine||envelope.dataset.searchAccount!==account||envelope.dataset.searchConversation!==conversation||envelope.dataset.searchQuery!==request.q||envelope.dataset.searchHistory!==request.includeEditHistory||envelope.dataset.searchRetracted!==request.includeRetracted||envelope.dataset.searchSender!==request.sender||envelope.dataset.searchFrom!==request.fromDate||envelope.dataset.searchTo!==request.toDate||envelope.dataset.searchZone!==request.timeZone||envelope.dataset.searchCursor!==cursor||envelope.dataset.searchState!=='ready')throw Error('scope');
   const nextCursor=envelope.dataset.searchNext||'';if(nextCursor.length>2048||nextCursor&&nextCursor===cursor)throw Error('cursor');
   const rows=[...envelope.querySelectorAll('[data-message-search-hit]')];if(rows.length>50||!rows.length&&nextCursor)throw Error('bounds');
   const known=new Set(),items=[];
@@ -181,13 +211,13 @@ window.OieRuntime.register('conversation-search',life=>{
    }
    const found=await window.OieTimeline?.focus?.(hit.id,{focus:false});if(!valid()||!opened||generation!==epoch||selection!==selectionEpoch)return;
    busy=false;if(!found){failure='focus';status(root.dataset.searchMissing);controls();return}
-   selected=hit.id;const url=new URL(location.href);url.searchParams.set('message',hit.id);if(hit.historical)url.searchParams.set('chatSearchRevision',hit.revision);else url.searchParams.delete('chatSearchRevision');url.searchParams.delete('timelineCursor');url.searchParams.delete('timelineDirection');window.OieNavigation?.addressSearch(url);status(root.dataset.searchResultLabel+' '+(index+1)+(complete?' / '+hits.length:''));
+   selected=hit.id;const url=new URL(location.href);url.searchParams.set('message',hit.id);if(hit.historical)url.searchParams.set('chatSearchRevision',hit.revision);else url.searchParams.delete('chatSearchRevision');url.searchParams.delete('timelineCursor');url.searchParams.delete('timelineDirection');window.OieNavigation?.addressSearch(url);resultStatus();
    showExcerpt(hit);
    highlight();controls();document.dispatchEvent(new CustomEvent('oie:conversation-search-selected',{detail:{id:hit.id,index}}));
   }catch{if(valid()&&generation===epoch&&selection===selectionEpoch){busy=false;failure='focus';status(root.dataset.searchFailed);controls()}}
  }
  async function request(cursor='',position=0,focusResult=true){
-  if(!valid()||!opened||busy||composing)return;const request=state(),generation=epoch;if(!request.q){reset();return}if(Array.from(request.q).length>200){failure='';status(root.dataset.searchInvalid);controls();return}
+  if(!valid()||!opened||busy||composing)return;const request=state(),generation=epoch;if(!activeSearch()){reset();return}if(Array.from(request.q).length>200){failure='';status(root.dataset.searchInvalid);controls();return}
   const current=()=>valid()&&opened&&generation===epoch&&same(request);
   busy=true;failure='';lastSearchFocus=focusResult;status(root.dataset.searchLoading);controls();controller=new AbortController();const ownController=controller,timeout=life.timeout(()=>ownController.abort(),12000);
   try{
@@ -209,7 +239,7 @@ window.OieRuntime.register('conversation-search',life=>{
     index=hits.findIndex(hit=>hit.id===target&&(!restoreRevision||hit.historical&&hit.revision===revision));
     if(index>=0){
      selected=target;showExcerpt(hits[index]);highlight();
-     status(root.dataset.searchResultLabel+' '+(index+1)+(complete?' / '+hits.length:''));
+     resultStatus();
      break;
     }
     if(!restoreRevision||!next){
@@ -220,7 +250,7 @@ window.OieRuntime.register('conversation-search',life=>{
     cursor=next;
    }
    busy=false;
-   if(!hits.length)status(root.dataset.searchEmpty);
+   if(!hits.length)status(noMatchesStatus());
    else if(focusResult){await select(position);return;}
    controls();
   }catch(error){if(current()){if(error.name==='TypeError'&&!ownController.signal.aborted)window.OieOfflineHistory?.searchFallback(request,current);busy=false;failure='search';status(error.message==='engine_changed'?root.dataset.searchEngineChanged:error.message==='invalid'?root.dataset.searchInvalid:root.dataset.searchFailed);controls()}}
@@ -232,7 +262,7 @@ window.OieRuntime.register('conversation-search',life=>{
  }
  function updateCoverage(){
   const archive=window.OieRoomArchive;
-  const localOnly=archive?.partial()&&(archiveFailed||!archive.search());
+  const localOnly=archive?.partial()&&(archiveFailed||!archiveSearch());
   coverage.textContent=localOnly?root.dataset.archiveLocalResults:localCoverage;
   coverage.hidden=!coverage.textContent;
   complete=!next&&!archiveCursor&&!archivePending;
@@ -240,16 +270,18 @@ window.OieRuntime.register('conversation-search',life=>{
  async function searchArchive(cursor='', focusResult=true){
   if(!valid()||!opened||composing)return;
   const generation=epoch,request=state();
-  if(!window.OieRoomArchive?.search()||!request.q||Array.from(request.q).length>200){archivePending=false;updateCoverage();controls();return}
+  if(!archiveSearch()||request.fromDate&&request.toDate&&request.fromDate>request.toDate||!request.q||Array.from(request.q).length>200){archivePending=false;updateCoverage();controls();return}
   archivePending=true;
+  if(!busy&&!hits.length&&!failure)status(noMatchesStatus());
+  controls();
   const controller=new AbortController();
   archiveController=controller;
   const timeout=life.timeout(()=>controller.abort(),65000);
   try{
-   const result=await window.OieRoomArchive.request(life,{action:'search',query:request.q,...(cursor?{cursor}:{})},controller.signal);
+   const result=await window.OieRoomArchive.request(life,{action:'search',query:request.q,...(cursor?{cursor}:{})},controller.signal,'POST',new URLSearchParams({sender:request.sender,fromDate:request.fromDate,toDate:request.toDate,timeZone:request.timeZone}));
    if(!valid()||!opened||generation!==epoch||!same(request))return;
    archivePending=false;
-   if(!result||!['stored','complete'].includes(result.outcome)){archiveFailed=true;archiveCursor='';updateCoverage();controls();return}
+   if(!result||!['stored','complete'].includes(result.outcome))throw Error('archive');
    archiveFailed=false;
    const previous=hits.length;
    addHits(result.items.map(message=>({
@@ -260,12 +292,15 @@ window.OieRuntime.register('conversation-search',life=>{
    if(!busy&&focusResult&&(index<0&&hits.length||cursor&&hits.length>previous)){
     await select(index<0?0:previous);
    }else{
-    if(!busy&&selected)status(root.dataset.searchResultLabel+' '+(index+1)+(complete?' / '+hits.length:''));
+    if(!busy&&!hits.length&&!failure)status(noMatchesStatus());
+    else if(!busy&&selected)resultStatus();
     controls();
    }
   }catch{
    if(valid()&&opened&&generation===epoch&&same(request)){
-    archiveFailed=true;archivePending=false;archiveCursor='';updateCoverage();controls();
+    archiveFailed=true;archivePending=false;archiveCursor='';updateCoverage();
+    if(!busy&&!hits.length&&!failure)status(noMatchesStatus());
+    controls();
    }
   }finally{
    clearTimeout(timeout);
@@ -275,32 +310,104 @@ window.OieRuntime.register('conversation-search',life=>{
  function changed(delay=100){
   if(!opened)return;
   returnFocus=null;abort();reset();address(true);
-  if(!composing&&state().q){
-   archivePending=window.OieRoomArchive?.search()===true;
+  if(fromDate&&toDate){
+   toDate.min=fromDate.value;fromDate.max=toDate.value;
+   if(fromDate.value&&toDate.value&&fromDate.value>toDate.value){status(root.dataset.searchDateOrder);return}
+  }
+  if(!composing&&activeSearch()){
+   archivePending=archiveSearch();
    timer=life.timeout(()=>request(),delay);
    if(archivePending)archiveTimer=life.timeout(()=>searchArchive(),350);
   }
  }
- function open(){if(!valid())return;const menu=document.getElementById('chat-options'),item=menu?.contains(document.activeElement)?document.activeElement:menu?.querySelector('[role=menuitem]');item?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));opened=true;root.hidden=false;root.dataset.searchOpen='true';address();query.focus({preventScroll:true});if(state().q&&index<0)changed(0);}
+ function open(){
+  if(!valid())return;
+  const menu=document.getElementById('chat-options');
+  const item=menu?.contains(document.activeElement)?document.activeElement:menu?.querySelector('[role=menuitem]');
+  item?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  if(!opened)filters.open=Boolean(sender?.value||fromDate?.value||toDate?.value||retracted.checked||history.checked);
+  opened=true;
+  root.hidden=false;
+  root.dataset.searchOpen='true';
+  address();
+  query.focus({preventScroll:true});
+  if(activeSearch()&&index<0)changed(0);
+ }
  function close(){opened=false;root.hidden=true;root.dataset.searchOpen='false';abort();clearHighlights();address();controls();document.getElementById('chat-search-messages')?.focus({preventScroll:true});}
  life.on(document,'oie:history-pruned',event=>{
   if(!opened||event.detail.conversationId!==conversation)return;
   abort();reset();
-  if(state().q)timer=life.timeout(()=>request('',0,false),100);
+  if(activeSearch())timer=life.timeout(()=>request('',0,false),100);
  });
  life.on(window.OieEvents?.target,'message.updated',event=>{
-  if(!valid()||!opened||!state().q)return;
+  if(!valid()||!opened||!activeSearch())return;
   let message;try{message=JSON.parse(event.detail.data).message}catch{return;}
   if(message?.accountId!==account||message.conversationId!==conversation||!(message.retraction||message.moderation))return;
   if(!busy&&!archivePending&&!hits.some(hit=>hit.id===message.id&&!hit.retracted))return;
   abort();reset();
-  archivePending=window.OieRoomArchive?.search()===true;
+  archivePending=archiveSearch();
   timer=life.timeout(()=>request('',0,false),100);
   if(archivePending)archiveTimer=life.timeout(()=>searchArchive('',false),350);
  });
  life.on(document,'oie:conversation-search-open',open);
  life.on(document,'click',event=>{const link=event.target.closest?.('[data-open-conversation-search]');if(link&&event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&(!link.dataset.searchConversation||link.dataset.searchConversation===conversation)){event.preventDefault();event.stopImmediatePropagation();window.dispatchEvent(new CustomEvent('drawer:close',{detail:{id:'details'}}));open()}},true);
  life.on(form,'submit',event=>{event.preventDefault();changed(0)});
+ if(sender){
+  let loadingMembers=false,pendingPicker=null;
+  const picker=()=>sender.closest('[data-search-sender-picker]');
+  const trigger=()=>picker().querySelector('[role="combobox"]');
+  const timelineNames=()=>[...document.querySelectorAll('#message-timeline [data-message-sender-name]')].map(row=>row.dataset.messageSenderName);
+  const initialNames=timelineNames();
+  function applyMembers(){
+   if(!valid()||!pendingPicker||trigger().getAttribute('aria-expanded')==='true')return;
+   const focused=trigger()===document.activeElement,value=sender.value;
+   if(value&&!pendingPicker.querySelector('[data-search-sender-name="'+CSS.escape(value)+'"]')){
+    pendingPicker=null;
+    void loadMembers();
+    return;
+   }
+   const next=document.importNode(pendingPicker,true);
+   // DOMParser parses noscript as elements. The live page already has scripting enabled.
+   next.querySelector('noscript')?.remove();
+   pendingPicker=null;
+   picker().replaceWith(next);
+   sender=next.querySelector('[name="sender"]');
+   window.Alpine?.initTree(next);
+   sender.value=value;
+   sender.dispatchEvent(new Event('input',{bubbles:true}));
+   if(focused)trigger().focus({preventScroll:true});
+   observeTrigger();
+  }
+  const observer=new MutationObserver(()=>window.Alpine.nextTick(applyMembers));
+  function observeTrigger(){
+   observer.disconnect();
+   observer.observe(trigger(),{attributes:true,attributeFilter:['aria-expanded']});
+  }
+  observeTrigger();
+  life.cleanup(()=>observer.disconnect());
+  async function loadMembers(){
+   if(!opened||!filters.open||loadingMembers)return;
+   loadingMembers=true;
+   try {
+    const params=new URLSearchParams({chat:conversation,account,infoView:'participants',open:'details',lang:document.documentElement.lang,chatSender:sender.value});
+    const names=new Set([...initialNames,...timelineNames()]);
+    for(const name of names)if(name)params.append('knownSender',name);
+    const response=await life.fetch('/ui/info?'+params,{cache:'no-store',headers:{'X-Oie-Fragment':'search-senders'}});
+    if(!response.ok||!valid())return;
+    const html=new DOMParser().parseFromString(await response.text(),'text/html');
+    const next=html.querySelector('[data-search-sender-picker]'),scope=next?.parentElement.dataset;
+    if(!valid()||scope?.engineId!==engine||scope.accountId!==account||scope.conversationId!==conversation)return;
+    pendingPicker=next;
+    applyMembers();
+   }catch { /* Keep the options that are already available. */ }
+   finally {loadingMembers=false}
+  }
+  life.on(filters,'toggle',loadMembers);
+  life.on(form,'change',event=>{if(event.target===sender)changed(0)});
+  if(opened&&filters.open)loadMembers();
+ }
+ for(const field of [fromDate,toDate])if(field)life.on(field,'change',()=>changed(0));
+ life.on(document,'oie:time-zone',()=>{if(fromDate?.value||toDate?.value)changed(0)});
  life.on(query,'compositionstart',()=>{composing=true;abort()});life.on(query,'compositionend',()=>{composing=false;changed()});life.on(query,'input',event=>{if(!event.isComposing&&!composing)changed()});life.on(history,'change',()=>changed(0));life.on(retracted,'change',()=>changed(0));
  life.on(older,'click',()=>{if(busy)return;returnFocus=older;if(index+1<hits.length)select(index+1);else if(next)request(next,index+1);else if(archiveCursor&&!archivePending)searchArchive(archiveCursor)});
  life.on(newer,'click',()=>{if(!busy&&index>0){returnFocus=newer;select(index-1)}});
@@ -308,11 +415,16 @@ window.OieRuntime.register('conversation-search',life=>{
  life.on(retry,'click',()=>{returnFocus=retry;if(failure==='focus')select(index);else request(lastCursor,index<0?0:index+1,lastSearchFocus)});
  life.on(root,'keydown',event=>{
   if(!opened||event.defaultPrevented||event.isComposing||event.keyCode===229||composing||event.ctrlKey||event.metaKey||event.altKey)return;
-  if(event.key==='Escape'){event.preventDefault();close();return;}
+  if(event.key==='Escape'){
+   const picker=event.target.closest('[data-search-sender-picker]');
+   const trigger=picker?.querySelector('[aria-expanded="true"]');
+   if(trigger){trigger.focus({preventScroll:true});return}
+   event.preventDefault();close();return;
+  }
   if(event.target!==query)return;
   const direction=event.key==='Enter'?(event.shiftKey?newer:older):event.shiftKey?null:event.key==='ArrowDown'?older:event.key==='ArrowUp'?newer:null;
   if(direction){event.preventDefault();if(!direction.disabled)direction.click();}
  });
  life.on(document,'oie:timeline-content',()=>{if(opened&&selected)highlight()});life.on(document,'oie:previews-refresh',()=>{if(opened&&selected)life.raf(highlight)});life.on(document,'change',event=>{if(event.target.matches('[data-render-markdown]')&&opened&&selected)life.raf(highlight)});life.on(window,'storage',event=>{if(event.key==='oie.device.render-markdown.v1'&&opened&&selected)life.raf(highlight)});
- life.cleanup(()=>{abort();clearHighlights()});controls();if(opened&&state().q){address();const focusResult=!new URL(location.href).searchParams.has('message');archivePending=window.OieRoomArchive?.search()===true;request('',0,focusResult);if(archivePending)archiveTimer=life.timeout(()=>searchArchive('',focusResult),350);}
+ life.cleanup(()=>{abort();clearHighlights()});controls();if(opened&&!sender)address();if(opened&&activeSearch()){address();const focusResult=!new URL(location.href).searchParams.has('message');archivePending=archiveSearch();request('',0,focusResult);if(archivePending)archiveTimer=life.timeout(()=>searchArchive('',focusResult),350);}
 });

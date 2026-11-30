@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -108,7 +109,7 @@ func (v view) messageAvatarBorder(m messageView) string {
 	if v.Selected != nil {
 		scope = v.Selected.Address
 	}
-	return senderAvatarBorder(m.Message, v.messageAvatarAddress(m), scope)
+	return senderAvatarBorder(v.messageAvatarAddress(m), cmp.Or(scope, m.ConversationId), m.Sender.DisplayName)
 }
 
 func searchSenderAvatarBorder(hit engineapi.MessageSearchHit) string {
@@ -119,16 +120,13 @@ func searchSenderAvatarBorder(hit engineapi.MessageSearchHit) string {
 	if hit.ConversationAddress != nil {
 		scope = *hit.ConversationAddress
 	}
-	return senderAvatarBorder(hit.Message, identity, scope)
+	return senderAvatarBorder(identity, cmp.Or(scope, hit.Message.ConversationId), hit.Message.Sender.DisplayName)
 }
 
 // Room nicknames are scoped to their room for color only, never photo lookup.
-func senderAvatarBorder(m engineapi.Message, identity, scope string) string {
+func senderAvatarBorder(identity, scope, name string) string {
 	if identity == "" {
-		if scope == "" {
-			scope = m.ConversationId
-		}
-		identity = scope + "/" + m.Sender.DisplayName
+		identity = scope + "/" + name
 	}
 	return avatarBorderColors[avatarBorderIndex(identity)]
 }

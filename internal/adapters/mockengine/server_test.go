@@ -201,6 +201,9 @@ func TestMockUnifiedSearchRejectsInvalidInputAndKeepsEmptyMode(t *testing.T) {
 		path   string
 		status int
 	}{
+		{"/api/v1/messages/search?conversationId=" + id(102) + "&senderName=Nina", 400},
+		{"/api/v1/messages/search?q=&conversationId=" + id(102) + "&senderName=%ff", 400},
+		{"/api/v1/messages/search?q=&conversationId=" + id(102) + "&sender=%ff", 400},
 		{"/api/v1/messages/search", 400}, {"/api/v1/messages/search?q=%20%20", 400}, {"/api/v1/messages/search?q=%00", 400}, {"/api/v1/messages/search?q=%ff", 400}, {"/api/v1/messages/search?q=the&limit=0", 400}, {"/api/v1/messages/search?q=the&limit=101", 400}, {"/api/v1/messages/search?q=the&includeEditHistory=maybe", 400}, {"/api/v1/messages/search?q=the&accountId=invalid", 400}, {"/api/v1/messages/search?q=the&conversationId=" + id(999), 404}, {"/api/v1/messages/search?q=the&accountId=" + id(999), 404}, {"/api/v1/messages/search?q=the&q=other", 400}, {"/api/v1/messages/search?q=the&cursor=foreign", 400}, {"/api/v1/contacts?accountId=" + id(999), 404}, {"/api/v1/contacts?cursor=foreign", 400}, {"/api/v1/contacts?limit=0", 400}, {"/api/v1/contacts?q=%00", 400}, {"/api/v1/contacts?q=" + strings.Repeat("a", 201), 400},
 	} {
 		recorder := httptest.NewRecorder()

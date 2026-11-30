@@ -203,6 +203,7 @@ type view struct {
 	InboxPageCursor, InboxNext     string
 	InboxOnly                      bool
 	ReuseInbox                     bool
+	ConversationFiltersSupported   bool
 	PagePresentationSupported      bool
 	UnreadTotalsSupported          bool
 	ScheduledDestinationsSupported bool
@@ -222,6 +223,7 @@ type view struct {
 	RoomArchive                                          *engineapi.RoomArchive
 	ConversationSearchOpen                               bool
 	ConversationSearchQuery                              string
+	ConversationFilters                                  conversationSearchFilters
 	ConversationSearchRetracted                          bool
 	ConversationSearchHistory                            bool
 	ConversationSearchRevision                           string
@@ -338,7 +340,8 @@ type copy struct {
 	SearchContactsCoverage, SearchContacts, SearchContactsPartial, SearchContactsLimited                                                                                                                            string
 
 	SearchEverything, SearchCancel, SearchConversations, SearchMessagesGroup, SearchConversationsLimited, SearchAllResults, SearchResultCategories, SearchConversationsEmpty, SearchResultsLoading, SearchResultsFailed string
-	ConversationSearchOlder, ConversationSearchNewer, ConversationSearchClose, ConversationSearchResult, ConversationSearchMissing                                                                                      string
+	SearchFilters, SearchSender, SearchAllSenders, SearchFromDate, SearchToDate, SearchDateOrder, SearchFiltersUnavailable, SearchClearSenderDates                                                                      string
+	ConversationSearchOlder, ConversationSearchNewer, ConversationSearchMoreHistory, ConversationSearchClose, ConversationSearchResult, ConversationSearchMissing                                                       string
 
 	SearchMessages, SearchSavedMessages, SearchQuery, IncludeEditHistory, SearchHistoryHelp, SearchPriorVersion, SearchBlankTitle, SearchBlankBody, SearchEmptyTitle, SearchEmptyBody, SearchLoading, SearchFailed, SearchInvalid, SearchMissing, SearchRestart, SearchScope, SearchAllConversations, SearchMetadataPending, SearchMore string
 
@@ -1157,7 +1160,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(503)
 			return
 		}
-		if err := infoFragment(v).Render(presentationContext(r.Context(), v), &buf); err != nil {
+		fragment := infoFragment(v)
+		if r.Header.Get("X-Oie-Fragment") == "search-senders" && v.ConversationFiltersSupported && v.InfoView == "participants" && v.Selected.Kind == "room" {
+			names := r.URL.Query()["knownSender"]
+			// The picker combines the opening page with the bounded live timeline.
+			if len(names) > 256 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			fragment = conversationSenderFragment(v, names)
+		}
+		if err := fragment.Render(presentationContext(r.Context(), v), &buf); err != nil {
 			w.WriteHeader(503)
 			return
 		}
@@ -1224,6 +1237,7 @@ func (s *Server) baseView(r *http.Request) view {
 	v.configureMessageSearch(r)
 	v.GlobalMessageSearch = r.URL.Query().Get("searchMode") == "messages" && v.MessageSearch.Query != ""
 	v.ConversationSearchOpen = r.URL.Query().Get("chatSearch") == "1"
+	v.ConversationFilters = conversationSearchFilters{Sender: r.URL.Query().Get("chatSender"), FromDate: r.URL.Query().Get("chatFromDate"), ToDate: r.URL.Query().Get("chatToDate")}
 	v.ConversationSearchQuery = strings.TrimSpace(r.URL.Query().Get("chatQuery"))
 	v.ConversationSearchRetracted = r.URL.Query().Get("chatIncludeRetracted") == "true"
 	v.ConversationSearchHistory = r.URL.Query().Get("chatIncludeHistory") == "true"
@@ -1232,6 +1246,11 @@ func (s *Server) baseView(r *http.Request) view {
 	}
 	return v
 }
+func (v *view) requestLanguage(_ context.Context, req *http.Request) error {
+	req.Header.Set("Accept-Language", v.Locale)
+	return nil
+}
+
 func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	fragment := ""
 	if r.URL.Path == "/" && r.Header.Get("HX-Request") == "true" {
@@ -1251,10 +1270,7 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	if fragment == "appearance" {
 		return
 	}
-	editor := func(_ context.Context, req *http.Request) error {
-		req.Header.Set("Accept-Language", v.Locale)
-		return nil
-	}
+	editor := v.requestLanguage
 	rawEngine, err := s.client.GetEngine(ctx, editor)
 	v.OfflineEngineStatus = offlineEngineStatus(rawEngine, err)
 	if err != nil {
@@ -1282,6 +1298,7 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	}
 	v.CanResetData = engine.JSON200.CanResetData != nil && *engine.JSON200.CanResetData
 	v.Preview = engine.HTTPResponse.Header.Get("X-Oie-Mock") == "true"
+	v.configureConversationFilterSupport(engine.JSON200.ApiVersion, v.Preview)
 	v.OmemoEnabled = engine.JSON200.OmemoEnabled != nil && *engine.JSON200.OmemoEnabled
 	v.Role = engine.JSON200.Role
 	if r.URL.Path == "/ui/refresh" && v.EventCursor != "" && (v.Section == "chats" || v.Section == "archived") {
@@ -1534,6 +1551,9 @@ func (s *Server) loadConversation(ctx context.Context, r *http.Request, v *view,
 		return
 	}
 	v.Selected = c
+	if c.Kind != "room" {
+		v.ConversationFilters.Sender = ""
+	}
 	v.ChatID = selected
 	latestPane := paneOnly && r.URL.Path == "/" && r.Header.Get("X-Oie-Fragment") == "conversation" &&
 		v.PagePresentationSupported && !v.Preview && v.requestKind() == "" && c.UnreadCount == 0 &&

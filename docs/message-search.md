@@ -189,3 +189,19 @@ details-search links retain their visible localized name and native account/chat
 scope. The live preview serves the verified styles and both search controllers,
 with its existing account connected. See [local CI](local-ci.md) for the exact
 source and evidence directory.
+
+### Sender and dates in a conversation
+
+Open **Search messages → Filters** to choose a start date, an end date, or both.
+The interval includes both days in the selected presentation time zone. In a
+room, the sender picker lists known participants and authors of loaded messages.
+Choosing a name matches that exact display name. A sender or date alone can
+search retained messages. A text query can also search the room archive when
+the server supports it. Offline, the same date and sender filters apply to the
+messages saved on the device.
+
+For conversation-scoped searches, the engine accepts `sender` for a
+case-insensitive substring of the display name and `senderName` for an exact
+match. `sentFrom` is inclusive and `sentBefore` is exclusive. The bounds use
+the timeline timestamp, falling back to creation time. The engine applies these
+filters before pagination and binds them to the search cursor.

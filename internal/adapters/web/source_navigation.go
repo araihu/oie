@@ -48,6 +48,10 @@ func (s *Server) loadSourceNavigation(ctx context.Context, r *http.Request, v *v
 	v.ReadReceiptsSupported = supportsReadReceipts(source.Engine.ApiVersion)
 	v.CanResetData = source.Engine.CanResetData != nil && *source.Engine.CanResetData
 	v.Selected = &owner
+	v.configureConversationFilterSupport(source.Engine.ApiVersion, response.HTTPResponse.Header.Get("X-Oie-Mock") == "true")
+	if owner.Kind != "room" {
+		v.ConversationFilters.Sender = ""
+	}
 	presentation := &engineapi.MessagePresentation{
 		Details: source.Details, Capabilities: source.Capabilities, EditTarget: source.EditTarget, RoomSession: source.RoomSession, RoomArchive: source.RoomArchive,
 		Previews: source.Previews, Videos: source.Videos, Stars: source.Stars, Reactions: source.Reactions,
