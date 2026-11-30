@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	_ "embed"
 	"maps"
 	"net/url"
@@ -32,7 +33,7 @@ type conversationSearchFilters struct {
 	Sender, FromDate, ToDate, TimeZone string
 }
 
-func senderOptions(text copy, names []string, roster *engineapi.RoomParticipants, selected string) []selectfield.Option {
+func senderOptions(text copy, room *engineapi.Conversation, names []string, roster *engineapi.RoomParticipants, selected string) []selectfield.Option {
 	photos := make(map[string]*string, len(names))
 	for _, name := range names {
 		photos[name] = nil
@@ -51,7 +52,7 @@ func senderOptions(text copy, names []string, roster *engineapi.RoomParticipants
 		options = append(options, selectfield.Option{
 			Label: name, Value: name, Selected: name == selected,
 			LabelAttrs: templ.Attributes{"data-sender-name": name},
-			Leading:    searchSenderAvatar(name, photos[name]),
+			Leading:    searchSenderAvatar(name, photos[name], senderAvatarBorder("", cmp.Or(room.Address, room.Id), name)),
 		})
 	}
 	return options

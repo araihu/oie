@@ -81,7 +81,7 @@ func shortenSearchExcerpt(text string, limit int) string {
 }
 
 type messageSearchView struct {
-	Room                                                                         bool
+	Room                                                                         *engineapi.Conversation
 	Filters                                                                      conversationSearchFilters
 	SentFrom, SentBefore                                                         *time.Time
 	Compact                                                                      bool
@@ -231,11 +231,12 @@ func (s *Server) loadMessageSearch(ctx context.Context, v *view) {
 			return
 		}
 		state.ConversationTitle = owner.JSON200.Title
-		state.Room = owner.JSON200.Kind == "room"
-		if !state.Room {
+		if owner.JSON200.Kind == "room" {
+			state.Room = owner.JSON200
+		} else {
 			state.Filters.Sender = ""
 		}
-		if state.Room && v.NativeMessageSearch {
+		if state.Room != nil && v.NativeMessageSearch {
 			roster, err := s.client.GetRoomParticipantsWithResponse(ctx, state.ConversationID, v.requestLanguage)
 			if err == nil {
 				v.InfoParticipants = roster.JSON200
