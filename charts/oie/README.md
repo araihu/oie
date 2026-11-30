@@ -1,14 +1,14 @@
 # Oiê Helm chart
 
-See [Run on Kubernetes with Helm](https://github.com/araihu/oie/blob/helm-v0.2.38/docs/installation.md#run-on-kubernetes-with-helm)
+See [Run on Kubernetes with Helm](https://github.com/araihu/oie/blob/helm-v0.2.39/docs/installation.md#run-on-kubernetes-with-helm)
 for installation and access via `kubectl port-forward`.
 
-Chart releases use their own version. Chart `0.2.38` defaults to the Oiê image
-`v0.0.1-rc.60`. Install it from GHCR or download the archive and checksum
-from [Helm chart 0.2.38](https://github.com/araihu/oie/releases/tag/helm-v0.2.38).
+Chart releases use their own version. Chart `0.2.39` defaults to the Oiê image
+`v0.0.1-rc.61`. Install it from GHCR or download the archive and checksum
+from [Helm chart 0.2.39](https://github.com/araihu/oie/releases/tag/helm-v0.2.39).
 
 ```sh
-helm upgrade --install oie oci://ghcr.io/araihu/charts/oie --version 0.2.38 \
+helm upgrade --install oie oci://ghcr.io/araihu/charts/oie --version 0.2.39 \
   --namespace oie --create-namespace --wait --timeout 10m
 ```
 
