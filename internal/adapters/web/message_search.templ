@@ -59,6 +59,9 @@ templ messageSearchWorkspace(v view){
 </section>
 }
 templ messageSearchContent(v view){
+if v.NativeMessageSearch && v.MessageSearch.State=="filters_unsupported" {
+@unavailableConversationFilters(v.Text,v.messageSearchClearFiltersHref())
+}else{
 <div class="oie-message-search" data-message-search-root data-search-open={strconv.FormatBool(v.GlobalMessageSearch||v.NativeMessageSearch)} data-native={strconv.FormatBool(v.NativeMessageSearch)} data-title-query={v.Query} data-inbox-filter={v.Filter} data-inbox-section={v.Section} data-search-failed={v.Text.SearchResultsFailed} data-search-invalid={v.Text.SearchInvalid} data-search-engine-changed={v.Text.EngineChanged} data-search-all={v.Text.SearchAllConversations} data-search-everything={v.Text.SearchEverything}>
 if v.NativeMessageSearch {
 <p class="oie-message-search-help">{v.Text.SearchSavedMessages}</p>
@@ -85,12 +88,16 @@ if v.NativeMessageSearch {
 
 if v.NativeMessageSearch && v.MessageSearch.ConversationID!="" {
 @conversationFilters(v.Text,v.MessageSearch.Filters.active() || v.MessageSearch.IncludeHistory || v.MessageSearch.IncludeRetracted) {
+if v.ConversationFiltersSupported {
 @conversationFilterFields(v.Text,"native-search",v.MessageSearch.Filters,v.MessageSearch.Room,v.Messages,v.InfoParticipants)
+}
 <div class="oie-conversation-search-options">
 @messageSearchInclusionOptions(v)
 </div>
 }
+if v.ConversationFiltersSupported {
 <input type="hidden" name="timeZone" value={v.MessageSearch.Filters.TimeZone}/>
+}
 }
 @messageSearchAccountFilter(v)
 <div class="oie-message-search-scope" data-message-search-scope hidden?={v.MessageSearch.ConversationID==""}>
@@ -113,6 +120,7 @@ if !v.NativeMessageSearch || v.MessageSearch.ConversationID=="" {
 <div id="message-search-page-buffer" hidden></div>
 <template data-message-search-blank>@messageSearchResponse(v.blankMessageSearchView())</template>
 </div>
+}
 }
 
 templ messageSearchFilter(v view, category,label string){
@@ -160,6 +168,8 @@ if v.MessageSearch.Category==""&&v.MessageSearch.Query!=""&&v.MessageSearch.Curs
 }
 if v.MessageSearch.State=="blank" {
 @emptystate.EmptyState(emptystate.Config{Title:v.Text.SearchBlankTitle,Description:v.Text.SearchBlankBody})
+}else if v.MessageSearch.State=="filters_unsupported" {
+@unavailableConversationFilters(v.Text,v.messageSearchClearFiltersHref())
 }else if v.MessageSearch.State=="invalid" {
 @emptystate.EmptyState(emptystate.Config{Title:v.Text.SearchInvalid,Description:v.Text.SearchBlankBody})
 @link.Link(v.messageSearchNativeHref(""),link.WithAttrs(templ.Attributes{"data-message-search-restart":""})){ {v.Text.SearchRestart} }

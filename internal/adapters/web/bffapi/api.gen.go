@@ -1548,7 +1548,7 @@ type SearchBrowserMessagesParams struct {
 	// ConversationId Optional conversation scope, validated within account when both are supplied.
 	ConversationId *openapi_types.UUID `form:"conversationId,omitempty" json:"conversationId,omitempty"`
 
-	// Sender Part of the sender name in this conversation.
+	// Sender Exact sender display name selected in this group conversation.
 	Sender *string `form:"sender,omitempty" json:"sender,omitempty"`
 
 	// FromDate First calendar day to include.
@@ -1737,7 +1737,7 @@ type PrepareBrowserReplyParamsLang string
 
 // RequestBrowserRoomArchiveParams defines parameters for RequestBrowserRoomArchive.
 type RequestBrowserRoomArchiveParams struct {
-	// Sender Part of the sender name in this conversation.
+	// Sender Exact sender display name selected in this group conversation.
 	Sender *string `form:"sender,omitempty" json:"sender,omitempty"`
 
 	// FromDate First calendar day to include.

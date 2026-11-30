@@ -203,6 +203,7 @@ type view struct {
 	InboxPageCursor, InboxNext     string
 	InboxOnly                      bool
 	ReuseInbox                     bool
+	ConversationFiltersSupported   bool
 	PagePresentationSupported      bool
 	UnreadTotalsSupported          bool
 	ScheduledDestinationsSupported bool
@@ -339,8 +340,8 @@ type copy struct {
 	SearchContactsCoverage, SearchContacts, SearchContactsPartial, SearchContactsLimited                                                                                                                            string
 
 	SearchEverything, SearchCancel, SearchConversations, SearchMessagesGroup, SearchConversationsLimited, SearchAllResults, SearchResultCategories, SearchConversationsEmpty, SearchResultsLoading, SearchResultsFailed string
-	SearchFilters, SearchSender, SearchAllSenders, SearchFromDate, SearchToDate, SearchDateOrder                                                                                                                        string
-	ConversationSearchOlder, ConversationSearchNewer, ConversationSearchClose, ConversationSearchResult, ConversationSearchMissing                                                                                      string
+	SearchFilters, SearchSender, SearchAllSenders, SearchFromDate, SearchToDate, SearchDateOrder, SearchFiltersUnavailable, SearchClearSenderDates                                                                      string
+	ConversationSearchOlder, ConversationSearchNewer, ConversationSearchMoreHistory, ConversationSearchClose, ConversationSearchResult, ConversationSearchMissing                                                       string
 
 	SearchMessages, SearchSavedMessages, SearchQuery, IncludeEditHistory, SearchHistoryHelp, SearchPriorVersion, SearchBlankTitle, SearchBlankBody, SearchEmptyTitle, SearchEmptyBody, SearchLoading, SearchFailed, SearchInvalid, SearchMissing, SearchRestart, SearchScope, SearchAllConversations, SearchMetadataPending, SearchMore string
 
@@ -1159,7 +1160,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fragment := infoFragment(v)
-		if r.Header.Get("X-Oie-Fragment") == "search-senders" && v.InfoView == "participants" && v.Selected.Kind == "room" {
+		if r.Header.Get("X-Oie-Fragment") == "search-senders" && v.ConversationFiltersSupported && v.InfoView == "participants" && v.Selected.Kind == "room" {
 			names := r.URL.Query()["knownSender"]
 			// The picker combines the opening page with the bounded live timeline.
 			if len(names) > 256 {
@@ -1296,6 +1297,7 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	}
 	v.CanResetData = engine.JSON200.CanResetData != nil && *engine.JSON200.CanResetData
 	v.Preview = engine.HTTPResponse.Header.Get("X-Oie-Mock") == "true"
+	v.configureConversationFilterSupport(engine.JSON200.ApiVersion, v.Preview)
 	v.OmemoEnabled = engine.JSON200.OmemoEnabled != nil && *engine.JSON200.OmemoEnabled
 	v.Role = engine.JSON200.Role
 	if r.URL.Path == "/ui/refresh" && v.EventCursor != "" && (v.Section == "chats" || v.Section == "archived") {

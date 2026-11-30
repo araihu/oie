@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/araihu/oie/internal/domain"
 )
@@ -69,11 +68,7 @@ func (e *Engine) SearchMessages(ctx context.Context, q domain.MessageSearchQuery
 	empty := domain.MessageSearchPage{Items: []domain.MessageSearchHit{}}
 	q.Search = strings.TrimSpace(q.Search)
 	q.Sender = strings.TrimSpace(q.Sender)
-	filtered := q.Sender != "" || q.SenderName != "" || q.SentFrom != nil || q.SentBefore != nil
-	if !utf8.ValidString(q.SenderName) || strings.ContainsRune(q.SenderName, 0) || utf8.RuneCountInString(q.SenderName) > 200 || filtered && q.ConversationID == "" || !utf8.ValidString(q.Sender) || strings.ContainsRune(q.Sender, 0) || utf8.RuneCountInString(q.Sender) > 200 || q.SentFrom != nil && q.SentBefore != nil && !q.SentFrom.Before(*q.SentBefore) {
-		return empty, ErrInvalid
-	}
-	if q.Search == "" && !filtered || !utf8.ValidString(q.Search) || strings.ContainsRune(q.Search, 0) || utf8.RuneCountInString(q.Search) > 200 || q.Limit < 1 || q.Limit > 100 {
+	if !q.ValidTerms() || q.Limit < 1 || q.Limit > 100 {
 		return empty, ErrInvalid
 	}
 	accountIDs, err := e.validateSearchAccounts(ctx, q.AccountID, q.AccountIDs)

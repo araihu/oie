@@ -103,7 +103,7 @@ function read() {
 function searchSaved(current, {engine, account, accounts = [], chat, query, senderName = '', fromDate = '', toDate = '', timeZone = 'UTC'}) {
   const hits = [];
   const filtered = Boolean(senderName || fromDate || toDate);
-  if (filtered && !chat || typeof senderName !== 'string' || Array.from(senderName).length > 200) return hits;
+  if (filtered && !chat || typeof senderName !== 'string' || Array.from(senderName).length > 1023) return hits;
   if (current.blocked || current.engine !== engine || !id.test(engine) ||
       (account !== null && !id.test(account)) || !Array.isArray(accounts) || accounts.length > 100 ||
       accounts.some(value => !id.test(value)) || (chat !== null && !id.test(chat)) ||
@@ -121,7 +121,7 @@ function searchSaved(current, {engine, account, accounts = [], chat, query, send
         (chat && entry.chat !== chat)) continue;
     for (const message of entry.messages) {
       if (message.withdrawn || !id.test(message.id) || typeof message.text !== 'string') continue;
-      if (senderName && (entry.kind !== 'room' || message.sender !== senderName)) continue;
+      if (senderName && ((entry.kind && entry.kind !== 'room') || message.sender !== senderName)) continue;
       if (calendar) {
         const instant = Date.parse(message.date);
         if (!Number.isFinite(instant)) continue;

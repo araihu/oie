@@ -192,14 +192,16 @@ source and evidence directory.
 
 ### Sender and dates in a conversation
 
-Open **Search messages → Filters** in a direct chat or a room. The sender field
-matches part of the retained display name. Either date can stand alone, and both
-calendar days are inclusive in the selected presentation time zone. The fields
-also work without message text. A text query can include room archive results
-when the server supports it. Filter-only searches use retained messages.
-Offline conversation search applies the filters to the saved copy on the device.
+Open **Search messages → Filters** to choose a start date, an end date, or both.
+The interval includes both days in the selected presentation time zone. In a
+room, the sender picker lists known participants and authors of loaded messages.
+Choosing a name matches that exact display name. A sender or date alone can
+search retained messages. A text query can also search the room archive when
+the server supports it. Offline, the same date and sender filters apply to the
+messages saved on the device.
 
-The engine accepts `sender`, `sentFrom` (inclusive) and `sentBefore` (exclusive)
-on conversation-scoped message searches. Bounds use the timeline timestamp,
-falling back to creation time. All three filters apply before pagination and
-are bound to the search cursor.
+For conversation-scoped searches, the engine accepts `sender` for a
+case-insensitive substring of the display name and `senderName` for an exact
+match. `sentFrom` is inclusive and `sentBefore` is exclusive. The bounds use
+the timeline timestamp, falling back to creation time. The engine applies these
+filters before pagination and binds them to the search cursor.

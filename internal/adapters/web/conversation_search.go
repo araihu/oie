@@ -25,6 +25,11 @@ var conversationSearchScript []byte
 //go:embed conversation-search.css
 var conversationSearchStylesheet []byte
 
+func (v *view) configureConversationFilterSupport(version engineapi.EngineApiVersion, preview bool) {
+	// The sample engine implements filtered search on its own read-only routes.
+	v.ConversationFiltersSupported = preview || supportsEngineMinor(version, 46)
+}
+
 func (v view) conversationSearchCloseHref() string {
 	return v.href("chatSearch", "", "chatQuery", "", "chatSender", "", "chatFromDate", "", "chatToDate", "", "chatIncludeHistory", "", "chatIncludeRetracted", "", "chatSearchRevision", "")
 }
@@ -51,7 +56,7 @@ func senderOptions(text copy, room *engineapi.Conversation, names []string, rost
 	for _, name := range slices.Sorted(maps.Keys(photos)) {
 		options = append(options, selectfield.Option{
 			Label: name, Value: name, Selected: name == selected,
-			LabelAttrs: templ.Attributes{"data-sender-name": name},
+			LabelAttrs: templ.Attributes{"data-search-sender-name": name},
 			Leading:    searchSenderAvatar(name, photos[name], senderAvatarBorder("", cmp.Or(room.Address, room.Id), name)),
 		})
 	}
@@ -77,7 +82,7 @@ func (f conversationSearchFilters) writeQuery(q url.Values) {
 	}
 }
 func (f conversationSearchFilters) bounds() (from, before *time.Time, valid bool) {
-	if !utf8.ValidString(f.Sender) || strings.ContainsRune(f.Sender, 0) || utf8.RuneCountInString(f.Sender) > 200 || f.FromDate != "" && f.ToDate != "" && f.FromDate > f.ToDate {
+	if !utf8.ValidString(f.Sender) || strings.ContainsRune(f.Sender, 0) || utf8.RuneCountInString(f.Sender) > 1023 || f.FromDate != "" && f.ToDate != "" && f.FromDate > f.ToDate {
 		return nil, nil, false
 	}
 	if f.FromDate == "" && f.ToDate == "" {
@@ -132,7 +137,7 @@ func readConversationFilters(q url.Values) conversationSearchFilters {
 	if q.Has("nativeSender") {
 		sender = q.Get("nativeSender")
 	}
-	return conversationSearchFilters{Sender: strings.TrimSpace(sender), FromDate: q.Get("fromDate"), ToDate: q.Get("toDate"), TimeZone: q.Get("timeZone")}
+	return conversationSearchFilters{Sender: sender, FromDate: q.Get("fromDate"), ToDate: q.Get("toDate"), TimeZone: q.Get("timeZone")}
 }
 
 func matchesConversationFilters(m engineapi.Message, sender string, from, before *time.Time) bool {

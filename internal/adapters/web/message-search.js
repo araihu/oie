@@ -142,11 +142,13 @@ window.OieRuntime.register('message-search',life=>{
   if(!hasQuery){blank();return;}
   results.replaceChildren();pagination.replaceChildren();timer=life.timeout(()=>request(),delay);
  }
- // The URL carries the canonical account scope. The combobox also contributes
- // hidden inputs to the form, which must not turn a set into a mixed filter.
+ // Keep the account selection and resolved time zone from the request URL.
+ // The form may also contribute hidden fields for these values.
  life.on(form,'htmx:config:request',event=>{
   const ctx=event.detail.ctx;
-  if(ctx?.target===buffer)ctx.request.body.delete('accountId');
+  if(ctx?.target!==buffer)return;
+  ctx.request.body.delete('accountId');
+  ctx.request.body.delete('timeZone');
  });
  function offlineSearch(ctx,response){
   const current=()=>valid()&&opened&&ctx.searchEpoch===epoch&&ctx.searchKey===key(value());
@@ -184,10 +186,20 @@ window.OieRuntime.register('message-search',life=>{
  life.on(document,'combobox:change',event=>{
   if(event.detail?.id!=='message-search-account')return;
   selectedAccounts=accountSet(event.detail.values);
-  conversation.value='';
-  root.querySelector('[data-message-search-scope]').hidden=true;
+  clearConversationScope();
   changed();
  });
+ function clearConversationScope(){
+  conversation.value='';
+  root.querySelector('[data-message-search-scope]').hidden=true;
+  const filters=form.querySelector('.oie-conversation-search-filters');
+  if(filters){
+   const options=filters.querySelector('.oie-conversation-search-options');
+   form.append(...options.children);
+   filters.remove();
+   form.elements.timeZone?.remove();
+  }
+ }
  function setScope(state){
   selectedAccounts=state.accounts;
   category.value=state.searchType;
@@ -235,7 +247,7 @@ window.OieRuntime.register('message-search',life=>{
    if(category.value!==selected){category.value=selected;changed();}
    return;
   }
-  if(node.hasAttribute('data-message-search-source')||node.hasAttribute('data-message-search-conversation')||node.hasAttribute('data-message-search-contact')){const url=new URL(node.href,location.href);if(!native){applyURL(url,value());if(originalQuery)url.searchParams.set('q',originalQuery);else url.searchParams.delete('q');url.searchParams.set('filter',root.dataset.inboxFilter||'all');url.searchParams.set('section',root.dataset.inboxSection||'chats');}if(url.searchParams.get('chat')!==document.body.dataset.conversationId)for(const name of ['chatSearch','chatQuery','chatSender','chatFromDate','chatToDate','chatIncludeHistory','chatIncludeRetracted','chatSearchRevision'])url.searchParams.delete(name);memory.set('message-search-source-pending',engine);rememberPending();const finished=()=>{if(life.signal.aborted)return;memory.delete('message-search-source-pending');memory.delete('message-search-pending-open');if(opened)address();};Promise.resolve(window.OieNavigation?.go(url)).then(finished,finished);return}if(node.hasAttribute('data-message-search-clear-scope')){conversation.value='';form.querySelector('.oie-conversation-search-fields')?.remove();root.querySelector('[data-message-search-scope]').hidden=true;changed();return}if(node.hasAttribute('data-message-search-next'))request(node.dataset.searchCursor);else{abort();if(node.hasAttribute('data-message-search-restart')&&engineChanged){const params=requestParams(value());params.set('lang',form.elements.lang.value);params.set('theme',form.elements.theme.value);params.delete('engineId');window.OieNavigation?.go('/search?'+params);return;}request(node.hasAttribute('data-message-search-restart')?'':lastCursor);}},true);
+  if(node.hasAttribute('data-message-search-source')||node.hasAttribute('data-message-search-conversation')||node.hasAttribute('data-message-search-contact')){const url=new URL(node.href,location.href);if(!native){applyURL(url,value());if(originalQuery)url.searchParams.set('q',originalQuery);else url.searchParams.delete('q');url.searchParams.set('filter',root.dataset.inboxFilter||'all');url.searchParams.set('section',root.dataset.inboxSection||'chats');}if(url.searchParams.get('chat')!==document.body.dataset.conversationId)for(const name of ['chatSearch','chatQuery','chatSender','chatFromDate','chatToDate','chatIncludeHistory','chatIncludeRetracted','chatSearchRevision'])url.searchParams.delete(name);memory.set('message-search-source-pending',engine);rememberPending();const finished=()=>{if(life.signal.aborted)return;memory.delete('message-search-source-pending');memory.delete('message-search-pending-open');if(opened)address();};Promise.resolve(window.OieNavigation?.go(url)).then(finished,finished);return}if(node.hasAttribute('data-message-search-clear-scope')){clearConversationScope();changed();return}if(node.hasAttribute('data-message-search-next'))request(node.dataset.searchCursor);else{abort();if(node.hasAttribute('data-message-search-restart')&&engineChanged){const params=requestParams(value());params.set('lang',form.elements.lang.value);params.set('theme',form.elements.theme.value);params.delete('engineId');window.OieNavigation?.go('/search?'+params);return;}request(node.hasAttribute('data-message-search-restart')?'':lastCursor);}},true);
  const url=new URL(location.href),pending=memory.get('message-search-pending-open');memory.delete('message-search-pending-open');memory.delete('message-search-source-pending');
  if(initial)consume(initial);
  if(native){categories();show(true);}

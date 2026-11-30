@@ -657,10 +657,10 @@ paths:
       parameters:
       - in: query
         name: sender
-        description: Part of the sender name in this conversation.
+        description: Exact sender display name selected in this group conversation.
         schema:
           type: string
-          maxLength: 200
+          maxLength: 1023
       - in: query
         name: fromDate
         description: First calendar day to include.
@@ -1303,10 +1303,10 @@ paths:
           format: uuid
       - in: query
         name: sender
-        description: Part of the sender name in this conversation.
+        description: Exact sender display name selected in this group conversation.
         schema:
           type: string
-          maxLength: 200
+          maxLength: 1023
       - in: query
         name: fromDate
         description: First calendar day to include.

@@ -42,8 +42,9 @@ func TestConversationSenderAndTimeBounds(t *testing.T) {
 	e, store, server := newMessagingEngine(t, t.TempDir(), &protocolStub{})
 	c := openTestConversation(t, e, "account@localhost")
 	start := time.Date(2026, 11, 9, 3, 0, 0, 0, time.UTC)
+	longName := " " + strings.Repeat("a", 1021) + " "
 	var ids []string
-	for i, name := range []string{"Nina", "NINA", "Sam", "Nina", "Nina"} {
+	for i, name := range []string{"Nina", "NINA", longName, "Nina", "Nina"} {
 		m := domain.Message{ID: id(), RevisionID: id(), AccountID: c.AccountID, ConversationID: c.ID, Sender: domain.Sender{ID: c.PeerID, DisplayName: name}, OriginalText: "retained", CreatedAt: start.Add(time.Duration(i-1) * time.Hour), SendState: "received"}
 		if err := store.ReceiveMessage(t.Context(), c, m, id()); err != nil {
 			t.Fatal(err)
@@ -63,6 +64,14 @@ func TestConversationSenderAndTimeBounds(t *testing.T) {
 	exact := url.Values{"q": {""}, "conversationId": {string(c.ID)}, "senderName": {"Nina"}, "sentFrom": {start.Format(time.RFC3339)}, "sentBefore": {start.Add(3 * time.Hour).Format(time.RFC3339)}}
 	if result := searchHTTP(t, server.URL, exact); len(result.Items) != 1 || result.Items[0].Message.Id != ids[3] {
 		t.Fatal(result)
+	}
+	exact.Set("senderName", longName)
+	if result := searchHTTP(t, server.URL, exact); len(result.Items) != 1 || result.Items[0].Message.Id != ids[2] {
+		t.Fatal("long exact sender name", result)
+	}
+	exact.Set("senderName", longName+"x")
+	if status, _ := request(t, server.URL, http.MethodGet, "/api/v1/messages/search?"+exact.Encode(), "", ""); status != http.StatusBadRequest {
+		t.Fatalf("overlong exact sender returned %d", status)
 	}
 	for _, key := range []string{"sender", "sentFrom", "sentBefore", "conversationId"} {
 		old := q.Get(key)

@@ -172,3 +172,26 @@ func TestSearchCalendarBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestConversationSearchPreservesExactSenderName(t *testing.T) {
+	for _, field := range []string{"sender", "nativeSender"} {
+		const nickname = " Mira "
+		params := url.Values{"sender": {"Other"}}
+		params.Set(field, nickname)
+		filters := readConversationFilters(params)
+		if filters.Sender != nickname {
+			t.Fatalf("%s sender was changed to %q", field, filters.Sender)
+		}
+	}
+}
+
+func TestConversationSearchSenderLength(t *testing.T) {
+	filters := conversationSearchFilters{Sender: strings.Repeat("海", 1023)}
+	if _, _, ok := filters.bounds(); !ok {
+		t.Fatal("rejected a selectable sender at the length limit")
+	}
+	filters.Sender += "海"
+	if _, _, ok := filters.bounds(); ok {
+		t.Fatal("accepted a sender above the length limit")
+	}
+}

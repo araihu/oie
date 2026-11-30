@@ -435,20 +435,28 @@
         return;
       }
       const room = entry.kind === 'room';
-      sender.closest('[data-offline-sender-field]').hidden = !room;
-      const names = room ? [...new Set(entry.messages.map(m => m.sender).filter(Boolean))].sort() : [];
-      sender.replaceChildren(sender.options[0], ...names.map(name => new Option(name, name, false, name === selected)));
+      // Older snapshots have no kind. Restore an explicit sender there, and
+      // keep a selected room member even after their last message is evicted.
+      const restore = selected && (room || !entry.kind);
+      sender.closest('[data-offline-sender-field]').hidden = !room && !restore;
+      const names = new Set(room ? entry.messages.map(m => m.sender).filter(Boolean) : []);
+      if (restore) names.add(selected);
+      sender.replaceChildren(sender.options[0], ...[...names].sort().map(name => new Option(name, name)));
+      sender.value = restore ? selected : '';
     }
+    const route = new URLSearchParams(location.search);
+    const native = location.pathname === '/search';
+    const requestedZone = native ? route.get('timeZone') : '';
     const remembered = history.state?.offlineSearch;
     if (remembered?.engine === scope.engine) input.value = remembered.query;
     if (scope.chat) {
       search.querySelector('label').textContent = search.dataset.chatLabel;
       if (filters) {
-        const route = new URLSearchParams(location.search);
         const saved = remembered?.engine === scope.engine && remembered.chat === scope.chat ? remembered : {};
-        updateSenders(entry, saved.sender ?? route.get('sender') ?? route.get('chatSender'));
-        from.value = saved.fromDate ?? route.get('fromDate') ?? route.get('chatFromDate') ?? '';
-        to.value = saved.toDate ?? route.get('toDate') ?? route.get('chatToDate') ?? '';
+        const requestedSender = native ? route.get('nativeSender') ?? route.get('sender') : route.get('chatSender');
+        updateSenders(entry, saved.sender ?? requestedSender);
+        from.value = saved.fromDate ?? route.get(native ? 'fromDate' : 'chatFromDate') ?? '';
+        to.value = saved.toDate ?? route.get(native ? 'toDate' : 'chatToDate') ?? '';
         filters.open = Boolean(sender.value || from.value || to.value);
         filters.hidden = false;
       }
@@ -461,7 +469,7 @@
       clearTimeout(timer);
       const turn = ++generation;
       const query = input.value.trim();
-      const senderName = sender?.value.trim() || '';
+      const senderName = sender?.value || '';
       const fromDate = from?.value || '';
       const toDate = to?.value || '';
       const active = Boolean(query || senderName || fromDate || toDate);
@@ -485,7 +493,7 @@
       timer = setTimeout(async () => {
         const registration = await navigator.serviceWorker.getRegistration('/').catch(() => null);
         const hits = await request(registration?.active, {type: 'oie:offline-history-search', ...scope, query,
-          senderName, fromDate, toDate, timeZone: window.OieTime?.timeZone() || 'UTC'});
+          senderName, fromDate, toDate, timeZone: requestedZone || window.OieTime?.timeZone() || 'UTC'});
         if (generation !== turn) return;
         const focused = results.contains(document.activeElement) ? document.activeElement.href : '';
         if (!Array.isArray(hits)) {

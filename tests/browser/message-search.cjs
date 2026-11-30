@@ -16,7 +16,7 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
   const photoHash=photo=>createHash('sha256').update(photo).digest('hex');
   const conversationHash=photoHash(conversationPhoto),senderHash=photoHash(senderPhoto);
   const account = id(2), work = id(3), other = id(8), streams = new Set();
-  const state = {engine:id(1), writes:0, searchReads:[], catalogReads:[], titleReads:[], contactReads:[], contexts:[], mode:'normal'};
+  const state = {engine:id(1), apiVersion:'0.46.0', writes:0, searchReads:[], catalogReads:[], titleReads:[], contactReads:[], contexts:[], mode:'normal'};
   const accounts = [
     {id:account,address:'alice@fixture',label:'Personal'},
     {id:work,address:'work@fixture',label:'Work'},
@@ -99,13 +99,18 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
         return send(200,{archive:{...archive,olderComplete:true},outcome:'stored',items:[]});
       }
       if(request.action==='context')return send(200,{archive,outcome:'stored',items:[]});
+      if(request.query==='Paged archive keyword'){
+        if(!request.cursor)return send(200,{archive,outcome:'stored',items:[savedMatch],nextCursor:'earlier-matches'});
+        assert.equal(request.cursor,'earlier-matches');
+        return send(200,{archive,outcome:'complete',items:[remoteMatch]});
+      }
       if(request.query!=='Archive keyword')return send(200,{archive,outcome:'complete',items:[]});
       await new Promise(resolve=>releaseSearch=resolve);
       if(!all.includes(remoteMatch))all.push(remoteMatch);
       return send(200,{archive,outcome:'stored',items:[savedMatch,remoteMatch]});
     }
     if (req.method !== 'GET') {state.writes++;return send(405,{code:'unexpected_write'})}
-    if (u.pathname === '/api/v1/engine') return send(200,{id:state.engine,role:'hosted',apiVersion:'0.21.0',eventCursor:state.engine+':0'});
+    if (u.pathname === '/api/v1/engine') return send(200,{id:state.engine,role:'hosted',apiVersion:state.apiVersion,eventCursor:state.engine+':0'});
     if (u.pathname === '/api/v1/accounts') return send(200,{items:accounts});
     const a = accounts.find(a=>u.pathname==='/api/v1/accounts/'+a.id);
     if (a) return send(200,a);
@@ -219,6 +224,27 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
   let page;
   try {
     await until(async()=>{try{return(await fetch(base)).ok}catch{return false}},'BFF startup');
+    state.apiVersion='0.45.0';
+    const legacyPage=await fresh();
+    const searchReadsBeforeLegacy=state.searchReads.length;
+    await legacyPage.goto(initial()+'&chatSearch=1&chatQuery=Telescope&chatIncludeHistory=true&chatFromDate=2026-11-09');
+    const legacyBar=legacyPage.locator('#conversation-message-search');
+    await legacyBar.locator('[data-unavailable-conversation-filters]').waitFor();
+    assert.equal(state.searchReads.length,searchReadsBeforeLegacy);
+    await legacyBar.getByRole('link',{name:'Clear sender and dates'}).click();
+    await legacyBar.locator('[name=q]').waitFor();
+    assert.equal(await legacyBar.locator('[name=q]').inputValue(),'Telescope');
+    assert(await legacyBar.locator('[name=includeEditHistory]').isChecked());
+    assert.equal(await legacyBar.locator('[name=fromDate],[name=toDate],[name=sender]').count(),0);
+    await until(async()=>Number(await legacyBar.getAttribute('data-search-loaded'))>0,'legacy engine retains text search with history');
+    assert.equal(new URL(legacyPage.url()).searchParams.has('chatFromDate'),false);
+    const unavailable=await legacyPage.request.get(base+'/ui/message-search',{params:{engineId:state.engine,conversationId:chat.id,fromDate:'2026-11-09',q:'Telescope'}});
+    assert.equal(unavailable.status(),400,'a legacy engine never receives a broadened filtered query');
+    const nativeLegacy=await legacyPage.request.get(base+'/search',{params:{conversationId:chat.id,fromDate:'2026-11-09',q:'Telescope'}});
+    assert.equal(nativeLegacy.status(),400);
+    assert((await nativeLegacy.text()).includes('data-unavailable-conversation-filters'));
+    await legacyPage.context().close();
+    state.apiVersion='0.46.0';
     page=await fresh();await page.goto(initial()+'&searchMode=messages&searchQuery=%20&searchEngine='+state.engine);await page.locator('#message-composer').waitFor({state:'visible'});
     await page.waitForFunction(()=>window.OieRuntime?.generation>0);
     await page.locator('#conversation-list-default').waitFor({state:'visible'});
@@ -510,7 +536,29 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
     await native.goto(initial()+'&'+new URLSearchParams([['searchMode','messages'],['searchQuery','Account scope marker'],['searchAccount',account],['searchAccount',work],['searchEngine',state.engine]]));
     const nativeCatalog=await native.locator('[data-message-search-category="links"]').getAttribute('href');
     assert.deepEqual(new URL(nativeCatalog,base).searchParams.getAll('contentAccount'),[account,work]);
+    const roomFilters=new URLSearchParams({q:'Account scope marker',conversationId:archiveRoom.id,sender:'Peer',fromDate:'2026-11-01',timeZone:'UTC',includeEditHistory:'true',lang:'en'});
+    await native.goto(base+'/search?'+roomFilters);
+    await native.locator('[data-message-search-clear-scope]').click();
+    assert.equal(await hits(native).count(),3,'native link clears conversation-only filters');
+    assert(await form(native).locator('[name=includeEditHistory]').isChecked());
     await native.context().close();
+
+    const scoped=await fresh({timezoneId:'America/Sao_Paulo'});
+    await scoped.goto(base+'/search?conversationId='+archiveRoom.id+'&lang=en');
+    await scoped.waitForFunction(()=>window.OieRuntime?.generation>0);
+    await form(scoped).locator('.oie-conversation-search-filters summary').click();
+    await form(scoped).locator('[name=fromDate]').fill('2026-11-09');
+    await settled(scoped,'');
+    assert(state.searchReads.some(r=>r.conversationId===archiveRoom.id&&r.sentFrom==='2026-11-09T03:00:00Z'));
+    assert.equal(await hits(scoped).count(),1);
+    await scoped.goto(base+'/search?'+roomFilters);
+    await scoped.waitForFunction(()=>window.OieRuntime?.generation>0);
+    await chooseAccount(scoped,'Work');
+    await settled(scoped,'Account scope marker');
+    assert.equal(await hits(scoped).count(),1);
+    assert.equal(await form(scoped).locator('[name=sender],[name=fromDate],[name=toDate],[name=timeZone]').count(),0);
+    assert(await form(scoped).locator('[name=includeEditHistory]').isChecked());
+    await scoped.context().close();
 
     const multi=await fresh();
     await multi.goto(initial());
@@ -941,7 +989,7 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
         frame();
       });
       releaseMembers();
-      await roomSearch.locator('[role=option] [data-sender-name="Peer Two"]').waitFor({state:'attached'});
+      await roomSearch.locator('[role=option] [data-search-sender-name="Peer Two"]').waitFor({state:'attached'});
       assert(await sender.evaluate(node=>node===document.activeElement));
       assert(await roomPage.evaluate(()=>{cancelAnimationFrame(window.senderFrames.id);return window.senderFrames.delta<=1}));
       await sender.click();
@@ -998,6 +1046,14 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
       releaseSearch();
       await until(async()=>await roomSearch.getAttribute('data-search-selected')===remoteMatch.id&&await roomSearch.getAttribute('data-search-complete')==='true','only the older archive hit matches the date');
       assert.equal(await roomSearch.getAttribute('data-search-loaded'),'1');
+      await field.fill('Paged archive keyword');
+      const earlier=roomSearch.locator('[data-conversation-search-older]');
+      const continuedStatus=await roomSearch.getAttribute('data-search-more-history');
+      await until(async()=>await roomSearch.locator('[role="status"]').textContent()===continuedStatus,'a filtered archive page has more history to search');
+      assert.equal(await roomSearch.getAttribute('data-search-loaded'),'0');
+      assert.equal(await earlier.getAttribute('aria-label'),await earlier.getAttribute('data-search-older'));
+      await earlier.click();
+      await until(async()=>await roomSearch.getAttribute('data-search-selected')===remoteMatch.id&&await roomSearch.getAttribute('data-search-complete')==='true','the next archive page reveals the matching message');
       await roomSearch.locator('summary').click();
       const previous=archiveRequests.length;
       await field.fill('Discarded term 1');

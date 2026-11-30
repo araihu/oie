@@ -300,8 +300,11 @@ func readSampleSearch(r *http.Request, messages bool) (sampleSearch, bool) {
 				*bound = &instant
 			}
 		}
-		filtered := state.SenderName != "" || state.Sender != "" || state.SentFrom != nil || state.SentBefore != nil
-		if utf8.RuneCountInString(state.SenderName) > 200 || strings.ContainsRune(state.SenderName, 0) || filtered && state.Conversation == "" || !filtered && state.Query == "" || utf8.RuneCountInString(state.Sender) > 200 || strings.ContainsRune(state.Sender, 0) || state.SentFrom != nil && state.SentBefore != nil && !state.SentFrom.Before(*state.SentBefore) {
+		terms := domain.MessageSearchQuery{
+			Search: state.Query, ConversationID: domain.ID(state.Conversation), Sender: state.Sender,
+			SenderName: state.SenderName, SentFrom: state.SentFrom, SentBefore: state.SentBefore,
+		}
+		if !q.Has("q") || !terms.ValidTerms() {
 			return state, false
 		}
 	}

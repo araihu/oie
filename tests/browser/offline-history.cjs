@@ -293,7 +293,7 @@ async function saveSecondChat(page, until, {account, chat, messageID, emojiID, t
   const {engine, checkpoint} = await page.evaluate(savedHistory);
   const entry = {account, chat, kind: 'room', title: 'Mira', label: 'Work', messages: [{
     id: messageID, sender: 'Mira', date: '2026-11-06T17:00:00Z', text, own: false,
-  }, {id: emojiID, sender: 'Mira Luz', date: '2026-11-06T18:00:00Z', text: '🧪'.repeat(200), own: false}]};
+  }, {id: emojiID, sender: ' Mira Luz ', date: '2026-11-06T18:00:00Z', text: '🧪'.repeat(200), own: false}]};
   await page.evaluate(data => navigator.serviceWorker.controller.postMessage(data), {
     type: 'oie:offline-history-save', engine, cursor: checkpoint, entry,
   });
@@ -383,8 +383,43 @@ async function checkSavedSearch(page, until, {root, account, chat, latest, withd
   await page.locator('#offline-to').fill('2026-11-05');
   await until(async () => await links.count() === 0 && await status.innerText() === await page.locator('#offline-filters').getAttribute('data-date-order'), 'offline reversed dates');
   await page.locator('#offline-to').fill('2026-11-07');
-  await page.locator('#offline-sender').selectOption('Mira Luz');
-  await until(async () => (await links.innerText()).includes('🧪'), 'offline selected participant');
+  const sender = page.locator('#offline-sender');
+  await sender.selectOption(' Mira Luz ');
+  await until(async () => (await links.innerText()).includes('🧪'), 'offline preserves the exact nickname');
+
+  const saved = await page.evaluate(savedHistory);
+  const room = saved.entries.find(entry => entry.chat === second.chat);
+  const writeSnapshot = entry => page.evaluate(data => navigator.serviceWorker.controller.postMessage(data), {
+    type: 'oie:offline-history-save', engine: saved.engine, cursor: saved.checkpoint, entry,
+  });
+  await writeSnapshot({...room, messages: room.messages.filter(message => message.sender === 'Mira')});
+  await until(async () => await status.textContent() === empty && await links.count() === 0,
+    'a refreshed snapshot cannot broaden the sender filter when its last message is evicted');
+  assert.equal(await sender.inputValue(), ' Mira Luz ');
+
+  await page.goto(root + '&account=' + second.account + '&chat=' + second.chat +
+    '&chatSearch=1&chatSender=Absent&chatFromDate=2026-11-07');
+  await until(async () => await status.textContent() === empty, 'restoring an uncached member returns no matches');
+  assert.equal(await sender.inputValue(), 'Absent');
+  assert.equal(await links.count(), 0);
+
+  const legacy = {...room};
+  delete legacy.kind;
+  await writeSnapshot(legacy);
+  await until(async () => (await page.evaluate(savedHistory)).entries.some(entry => entry.chat === room.chat && !entry.kind),
+    'legacy snapshot installed');
+  native.search = new URLSearchParams({lang: new URL(root).searchParams.get('lang'), conversationId: room.chat,
+    sender: 'Mira', nativeSender: ' Mira Luz ', fromDate: '2026-11-06', toDate: '2026-11-06', timeZone: 'UTC'});
+  await page.goto(native.href);
+  await until(async () => await links.count() === 1 && (await links.innerText()).includes('🧪'),
+    'an explicit native sender survives fallback to a legacy snapshot');
+  assert.equal(await sender.inputValue(), ' Mira Luz ');
+  await links.click();
+  await page.locator('#offline-messages li:focus').waitFor();
+  await page.goBack();
+  await until(async () => await links.count() === 1 && (await links.innerText()).includes('🧪'),
+    'Back restores the native search in its explicit time zone instead of the device zone');
+  await writeSnapshot(room);
   await page.goto(root + '&chat=' + chat + '&chatSearch=1&chatQuery=Texto+literal');
   await until(async () => await links.count() === 1, 'in-chat search URL restores its query and scope');
   assert((await links.innerText()).includes('queda'));

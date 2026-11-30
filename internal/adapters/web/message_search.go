@@ -213,6 +213,10 @@ func (s *Server) loadMessageSearch(ctx context.Context, v *view) {
 		state.Status = 409
 		return
 	}
+	if state.Filters.active() && !v.ConversationFiltersSupported {
+		state.State, state.Status = "filters_unsupported", http.StatusBadRequest
+		return
+	}
 	if state.ConversationID != "" {
 		owner, err := s.client.GetConversationWithResponse(ctx, state.ConversationID, v.requestLanguage)
 		if err != nil {
@@ -236,7 +240,7 @@ func (s *Server) loadMessageSearch(ctx context.Context, v *view) {
 		} else {
 			state.Filters.Sender = ""
 		}
-		if state.Room != nil && v.NativeMessageSearch {
+		if state.Room != nil && v.NativeMessageSearch && v.ConversationFiltersSupported {
 			roster, err := s.client.GetRoomParticipantsWithResponse(ctx, state.ConversationID, v.requestLanguage)
 			if err == nil {
 				v.InfoParticipants = roster.JSON200
@@ -394,6 +398,7 @@ func (s *Server) messageSearch(w http.ResponseWriter, r *http.Request) {
 		v.MessageSearch.Status = 503
 	} else {
 		v.EngineID = engine.JSON200.Id
+		v.configureConversationFilterSupport(engine.JSON200.ApiVersion, engine.HTTPResponse.Header.Get("X-Oie-Mock") == "true")
 		s.loadMessageSearch(ctx, &v)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -443,9 +448,13 @@ func (v view) messageSearchHref(account, conversation string) string {
 	}
 	return "/search?" + q.Encode()
 }
+func (v view) messageSearchClearFiltersHref() string {
+	v.MessageSearch.Filters = conversationSearchFilters{}
+	return v.messageSearchNativeHref("")
+}
+
 func (v view) messageSearchNativeHref(cursor string) string {
 	q := url.Values{"q": {v.MessageSearch.Query}, "lang": {v.Locale}, "theme": {v.Theme}}
-	v.MessageSearch.Filters.writeQuery(q)
 	if v.MessageSearch.Category != "" {
 		q.Set("searchType", v.MessageSearch.Category)
 	}
@@ -460,6 +469,7 @@ func (v view) messageSearchNativeHref(cursor string) string {
 	}
 	if v.MessageSearch.ConversationID != "" {
 		q.Set("conversationId", v.MessageSearch.ConversationID)
+		v.MessageSearch.Filters.writeQuery(q)
 	}
 	if v.MessageSearch.IncludeRetracted {
 		q.Set("includeRetracted", "true")
