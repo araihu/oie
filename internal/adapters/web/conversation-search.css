@@ -1,26 +1,48 @@
-.oie-conversation-search{flex:none;padding:.5rem .75rem;border-bottom:1px solid var(--oie-border);background:var(--oie-panel);position:relative;z-index:1}.oie-conversation-search[hidden],.oie-conversation-search [hidden]{display:none!important}.oie-conversation-search-form{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem}.oie-conversation-search-query{flex:1;min-width:8rem}.oie-conversation-search-actions{display:flex;align-items:center;flex:none}.oie-conversation-search-options,.oie-conversation-search-feedback{display:flex;align-items:center;gap:.25rem .75rem;flex-basis:100%;flex-wrap:wrap;font-size:.75rem}.oie-conversation-search-feedback p{margin:0;color:var(--oie-muted)}.oie-conversation-search-excerpt{position:absolute;inset-inline:.75rem;inset-block-start:100%;margin:0;background:var(--oie-panel);padding:.25rem .5rem;border-inline-start:2px solid var(--oie-accent);font-size:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;max-height:4.5rem;overflow:auto}.oie-conversation-search-selected [data-message-bubble]{outline:2px solid var(--oie-accent);outline-offset:2px}::highlight(oie-room-search){color:var(--oie-text);background-color:color-mix(in srgb,var(--oie-accent) 65%,var(--oie-panel))}
+.oie-conversation-search{flex:none;padding:.5rem .75rem;border-bottom:1px solid var(--oie-border);background:var(--oie-panel);position:relative;z-index:1}.oie-conversation-search[hidden],.oie-conversation-search [hidden]{display:none!important}.oie-conversation-search-form{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.25rem .5rem}.oie-conversation-search-query{min-width:0}.oie-conversation-search-actions{display:flex;align-items:center;flex:none}.oie-conversation-search-options,.oie-conversation-search-feedback{display:flex;align-items:center;gap:.25rem .75rem;flex-basis:100%;flex-wrap:wrap;font-size:.75rem}.oie-conversation-search-feedback p{margin:0;color:var(--oie-muted)}.oie-conversation-search-excerpt{margin:0;background:var(--oie-panel);padding:.25rem .5rem;border-inline-start:2px solid var(--oie-accent);font-size:.75rem;white-space:pre-wrap;overflow-wrap:anywhere;max-height:4.5rem;overflow:auto}.oie-conversation-search-selected [data-message-bubble]{outline:2px solid var(--oie-accent);outline-offset:2px}::highlight(oie-room-search){color:var(--oie-text);background-color:color-mix(in srgb,var(--oie-accent) 65%,var(--oie-panel))}
 
-/* Keep the live region mounted without reserving a row while search is idle. */
-.oie-conversation-search-feedback:has([role="status"]:empty):has([data-conversation-search-retry][hidden]) {
+/* The notice layer follows the height of the disclosure, open or closed.
+   Short updates sit beside its label; longer notices stack below the controls. */
+.oie-conversation-search-form > .oie-conversation-search-filters,
+.oie-conversation-search-notices {
+ grid-area:2 / 1 / 3 / -1;
+}
+.oie-conversation-search-notices {
  position:absolute;
- inline-size:1px;
- block-size:1px;
- overflow:hidden;
- clip-path:inset(50%);
+ inset:0;
+ pointer-events:none;
+}
+.oie-conversation-search-notices::before {
+ content:"";
+ display:block;
+ block-size:calc(100% + .5rem);
+}
+.oie-conversation-search-notices > .oie-conversation-search-feedback,
+.oie-conversation-search-coverage {
+ width:fit-content;
+ max-width:100%;
+ margin:0;
+ margin-inline-start:auto;
+ background:var(--oie-panel);
+ border-radius:.375rem;
+}
+.oie-conversation-search-notices > .oie-conversation-search-feedback:where(:has(p:not(:empty))),
+.oie-conversation-search-coverage {
+ padding:.25rem .5rem;
+}
+.oie-conversation-search-notices button,
+.oie-conversation-search-excerpt {pointer-events:auto}
+@container (min-width:18rem){
+ .oie-conversation-search-notices > .oie-search-inline-status {
+  position:absolute;
+  inset-block-start:0;
+  inset-inline-end:0;
+  max-inline-size:calc(100% - 5rem);
+  padding:0;
+ }
 }
 
 .oie-conversation-search-up{display:inline-flex;transform:rotate(180deg)}
-
-.oie-conversation-search-coverage{margin:.25rem 0 0;font-size:.75rem;color:var(--oie-muted)}
-
-.oie-conversation-search[data-has-room-archive] .oie-conversation-search-coverage {
- display:block!important;
- block-size:1.25em;
- overflow:hidden;
- text-overflow:ellipsis;
- white-space:nowrap;
-}
-.oie-conversation-search[data-has-room-archive] .oie-conversation-search-coverage[hidden] { visibility:hidden }
+.oie-conversation-search-coverage{font-size:.75rem;color:var(--oie-muted)}
 
 .oie-conversation-search-filters {flex-basis:100%;font-size:.875rem}
 .oie-conversation-search-filters summary {cursor:pointer;width:fit-content}
