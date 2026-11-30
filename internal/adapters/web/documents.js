@@ -183,8 +183,10 @@ window.OieRuntime.register('documents', life => {
   while(previewActive<2&&previewQueue.length&&!life.signal.aborted){const card=previewQueue.shift(),record=validSource(card);if(!record||!card.isConnected)continue;previewActive++;const controller=new AbortController();previewRequests.add(controller);const timeout=life.timeout(()=>controller.abort(),12000);card.dataset.documentPreviewState='loading';paintPreview(card,record,controller).catch(()=>{if(card.isConnected)card.dataset.documentPreviewState='unavailable'}).finally(()=>{clearTimeout(timeout);controller.abort();previewRequests.delete(controller);if(card.isConnected&&card.dataset.documentPreviewState==='loading')card.dataset.documentPreviewState='unavailable';previewActive--;drainPreviews()})}
  }
  const previewObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){previewObserver.unobserve(entry.target);previewQueue.push(entry.target)}drainPreviews()},{rootMargin:'120px'}):null;
- function observePreviews(){for(const card of document.querySelectorAll('[data-document-item]'))if(!previewSeen.has(card)&&['pdf','text','markdown'].includes(card.dataset.documentFormat)){previewSeen.add(card);previewObserver?.observe(card)}}
- observePreviews();life.on(document,'oie:previews-refresh',observePreviews);life.on(document,'oie:shared-append',observePreviews);life.on(document,'oie:info-shared-search-settled',observePreviews);
+ function observePreviews(rows){for(const card of window.OieRuntime.queryRows(rows,'[data-document-item]'))if(!previewSeen.has(card)&&['pdf','text','markdown'].includes(card.dataset.documentFormat)){previewSeen.add(card);previewObserver?.observe(card)}}
+ observePreviews();
+ life.on(document,'oie:timeline-previews',event=>observePreviews(event.detail.rows));
+ for(const name of ['previews-refresh','shared-append','info-shared-search-settled'])life.on(document,'oie:'+name,()=>observePreviews());
  life.cleanup(()=>{previewObserver?.disconnect();previewQueue.length=0;for(const controller of previewRequests)controller.abort();previewRequests.clear()});
  function close(){window.dispatchEvent(new CustomEvent('modal:close',{detail:{id:'oie-document-viewer'}}))}
  life.on(document,'click',event=>{

@@ -70,7 +70,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
   localStorage.setItem('oie.device.auto-image-downloads.v1','false');
   localStorage.setItem('oie.device.auto-video-previews.v1','false');
   window.timelineToken=Math.random();
- });await context.route('**/*',route=>{const url=new URL(route.request().url());if(['http:','https:'].includes(url.protocol)&&url.origin!==base){external.push(url.href);route.abort()}else route.continue()});const page=await context.newPage(),reads=[];let documents=0;page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.resourceType()==='document')documents++;const url=new URL(request.url());if(url.pathname==='/ui/timeline')reads.push(Object.fromEntries(url.searchParams))});debugPage=page;await page.goto(base+'/?'+new URLSearchParams({chat,lang:config.locale||'en',theme:config.theme||'dark',...params}));await until(async()=>await page.locator('#message-timeline > [data-message-id]').count()===(config.count??50),'initial bounded page');return{context,page,reads,documents:()=>documents,token:await page.evaluate(()=>window.timelineToken)}};
+ });await context.route('**/*',route=>{const url=new URL(route.request().url());if(['http:','https:'].includes(url.protocol)&&url.origin!==base){external.push(url.href);route.abort()}else if(!config.buffer&&route.request().headers()['x-oie-timeline-prefetch'])route.abort();else route.continue()});const page=await context.newPage(),reads=[];let documents=0;page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.resourceType()==='document')documents++;const url=new URL(request.url());if(url.pathname==='/ui/timeline'&&!request.headers()['x-oie-timeline-prefetch'])reads.push(Object.fromEntries(url.searchParams))});debugPage=page;await page.goto(base+'/?'+new URLSearchParams({chat,lang:config.locale||'en',theme:config.theme||'dark',...params}));await until(async()=>await page.locator('#message-timeline > [data-message-id]').count()===(config.count??50),'initial bounded page');return{context,page,reads,documents:()=>documents,token:await page.evaluate(()=>window.timelineToken)}};
  const rows=page=>page.locator('#message-timeline > [data-message-id]'),timeline=page=>page.locator('#message-timeline'),edge=(page,direction)=>page.locator(`[data-timeline-edge="${direction}"]`);
  const snapshot=async page=>{const actual=await rows(page).evaluateAll(nodes=>nodes.map(node=>({id:node.dataset.messageId,ms:Number(node.dataset.createdMs),account:node.dataset.messageAccount,conversation:node.dataset.messageConversation}))),order=new Map(logical().map((message,index)=>[message.id,index])),indices=actual.map(row=>order.get(row.id));assert(actual.length<=200,'timeline exceeded200 rows');assert.equal(new Set(actual.map(row=>row.id)).size,actual.length);for(let n=0;n<actual.length;n++){assert.notEqual(indices[n],undefined);assert.equal(actual[n].ms,positionTime(locate(actual[n].id)));assert.equal(actual[n].account,account);assert.equal(actual[n].conversation,chat);if(n)assert.equal(indices[n],indices[n-1]+1,'timeline has an ordering gap')}return{ids:actual.map(row=>row.id),indices,min:indices[0],max:indices.at(-1),count:actual.length}};
  const anchor=page=>timeline(page).evaluate(root=>{const bounds=root.getBoundingClientRect(),row=[...root.querySelectorAll(':scope > [data-message-id]')].find(row=>row.getBoundingClientRect().bottom>bounds.top+2);return{id:row.dataset.messageId,y:row.getBoundingClientRect().top}});
@@ -128,6 +128,53 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0'),sleep=ms=>new 
    }finally{releasePage();await context.close()}
   }
   findings.push('Older and newer pages start before the edge, with one request in flight and a stable visible row after reversing direction.');
+  for(const direction of ['older','newer']){
+   const {context,page,reads}=await open({message:messageAt(1500).id},{buffer:true});
+   const speculative=[];let completedSpeculative=0;
+   let release;
+   const held=new Promise(resolve=>{release=resolve});
+   page.on('requestfinished',request=>{if(request.headers()['x-oie-timeline-prefetch'])completedSpeculative++});
+   // Keep the first prefetch in flight until scrolling asks for the same page.
+   await page.route('**/ui/timeline?*',async route=>{
+    if(route.request().headers()['x-oie-timeline-prefetch']){
+     speculative.push(new URL(route.request().url()).searchParams.get('cursor'));
+     await held;
+    }
+    await route.continue().catch(()=>{});
+   });
+   try{
+    const first=await pageOnce(page,direction);
+    await until(()=>speculative.length===1,'next history page prefetched');
+    assert.equal(speculative[0],direction==='older'?first.ids[0]:first.ids.at(-1));
+    assert.equal(await rows(page).count(),100,'prefetch leaves the timeline mounted as-is');
+    await page.evaluate(()=>{
+     window.changedHistoryRows=[];
+     document.addEventListener('oie:timeline-content',event=>{
+      if(event.detail.rows)window.changedHistoryRows=event.detail.rows.map(row=>row.dataset.messageId);
+     });
+    });
+    const requests=reads.filter(read=>read.mode==='page').length;
+    await boundary(page,direction);
+    await until(()=>timeline(page).getAttribute('data-timeline-busy').then(value=>value==='true'),'using in-flight prefetch');
+    release();
+    await until(()=>rows(page).count().then(count=>count===150),'buffered page mounted');
+    const after=await snapshot(page),changed=await page.evaluate(()=>window.changedHistoryRows);
+    assert.deepEqual([...changed].sort(),after.ids.filter(id=>!first.ids.includes(id)).sort());
+    assert.equal(reads.filter(read=>read.mode==='page').length,requests,'buffer reuse issues no second foreground request');
+    await until(()=>completedSpeculative===2,'second speculative response cached');
+    const revised=messageAt(direction==='older'?after.min-1:after.max+1);
+    state.edits.set(revised.id,{originalText:'Updated after prefetch',revisionId:id(7000060)});
+    emit('message.updated',{message:project(revised)});
+    try{
+     await page.waitForFunction(cursor=>window.OieEvents.latest(document.body.dataset.eventCursor)===cursor,engine+':'+state.seq);
+     await boundary(page,direction);
+     await page.locator(`[data-message-id="${revised.id}"] [data-rendered-message]`).getByText('Updated after prefetch',{exact:true}).waitFor();
+     assert(reads.filter(read=>read.mode==='page').length>requests,'event invalidates the prefetched response');
+    }finally{state.edits.delete(revised.id)}
+
+   }finally{release();await context.close()}
+  }
+  findings.push('History prefetch stays off the DOM, shares an in-flight response in either direction, and upgrades the new rows.');
   await require('./live-message-append.cjs')({open,until,emit,messages,positions,conversation:conversations[0],state,id});
   if(process.env.OIE_LIVE_APPEND_ONLY==='1')return;
   let app=await open(),{page,context}=app;let bounds=await snapshot(page);assert.equal(bounds.min,2950);assert.equal(bounds.max,2999);const draft='Preserve my unfinished timeline draft 😀';await page.locator('#message-composer').fill(draft);

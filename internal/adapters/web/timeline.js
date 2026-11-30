@@ -14,6 +14,9 @@ window.OieRuntime.register('timeline',life=>{
  let correctedScrollTop;
  let exhaustedArchiveEdge='';
  let latestSnapshot=null;
+ let bufferedPage;
+ let historyVersion=0;
+ let observedRows=new Set();
  let replyRefreshPending=false,replyRefreshRetried=false,replyRefreshTimer=0,nextReplyRefresh=0;
  const hiddenChecks=new Set(),hiddenRevisions=new Map(),expired=new Set();
  function rememberHidden(id,revision){
@@ -160,13 +163,19 @@ window.OieRuntime.register('timeline',life=>{
   if(Math.abs(root.scrollTop-expectedTop)>1)capture();
   correct();
  }
- function hooks(page,generation,startedAt){document.dispatchEvent(new CustomEvent('oie:timeline-content',{detail:{page,startedAt}}));document.dispatchEvent(new CustomEvent('oie:stars-refresh',{detail:{page,generation,startedAt}}));document.dispatchEvent(new CustomEvent('oie:previews-refresh',{detail:page}));document.dispatchEvent(new CustomEvent('oie:navigation-upgrade'));document.dispatchEvent(new CustomEvent('oie:actions-refreshed'))}
+ function hooks(page,generation,startedAt,changedRows){
+  const detail={page,generation,startedAt,rows:changedRows};
+  document.dispatchEvent(new CustomEvent('oie:timeline-content',{detail}));
+  document.dispatchEvent(new CustomEvent('oie:stars-refresh',{detail}));
+  document.dispatchEvent(changedRows?new CustomEvent('oie:timeline-previews',{detail}):new CustomEvent('oie:previews-refresh',{detail:page}));
+  document.dispatchEvent(new CustomEvent('oie:navigation-upgrade',{detail}));
+  document.dispatchEvent(new CustomEvent('oie:actions-refreshed',{detail}));
+ }
  function movedRelease(previous,item){
   return previous.ms!==item.ms&&item.node.hasAttribute('data-timeline-release')&&previous.node.classList.contains('oie-message-own')&&
    ['queued','dispatching'].includes(previous.node.dataset.sendState)&&previous.node.dataset.messageRevision!==item.node.dataset.messageRevision;
  }
  function reconcileRow(node,item){
-  if(node.dataset.messageVersion===item.version)return;
   const withdrawal='[data-message-retracted],[data-message-moderated]';
   const newlyWithdrawn=item.node.querySelector(withdrawal)&&!node.querySelector(withdrawal);
   const protectedUpdate=!newlyWithdrawn&&interactionProtected(node);
@@ -211,23 +220,49 @@ window.OieRuntime.register('timeline',life=>{
    const survivor=old.slice(old.findIndex(item=>item.id===anchor.id)+1).find(item=>keep.has(item.id)&&!relocated.has(item.id));
    anchor=survivor?{id:survivor.id,top:survivor.node.getBoundingClientRect().top}:null;
   }
+  const changedRows=[];
   const apply=()=>{
    for(const item of old)if(!keep.has(item.id)||relocated.has(item.id)){window.OieVideos?.release(item.node);window.Alpine?.destroyTree(item.node);item.node.remove()}
-   const after=edge('newer');for(const item of ordered){let node=existing.get(item.id);if(node?.isConnected){reconcileRow(node,item)}else{node=item.node.cloneNode(true);const next=ordered.slice(ordered.indexOf(item)+1).map(value=>existing.get(value.id)).find(value=>value?.isConnected)||after;root.insertBefore(node,next);window.Alpine?.initTree(node);existing.set(item.id,node)}}
+   // Build each contiguous run of new rows off the DOM, then insert it once.
+   let next=edge('newer'),pending=[];
+   function insertPending(){
+    if(!pending.length)return;
+    const fragment=document.createDocumentFragment();
+    pending.reverse();
+    for(const node of pending)fragment.appendChild(node);
+    root.insertBefore(fragment,next);
+    for(const node of pending){window.Alpine?.initTree(node);changedRows.push(node)}
+    pending=[];
+   }
+   for(let index=ordered.length-1;index>=0;index--){
+    const item=ordered[index],node=existing.get(item.id);
+    if(node?.isConnected){
+     insertPending();
+     if(node.dataset.messageVersion!==item.version){
+      reconcileRow(node,item);
+      changedRows.push(node);
+     }
+     next=node;
+    }else pending.push(item.node.cloneNode(true));
+   }
+   insertPending();
   };
   if(window.Alpine?.mutateDom)window.Alpine.mutateDom(apply);else apply();avatarGroups();
   if(trimmed.length){if(direction==='older'){newer=true;liveAttached=false}else older=true}
   for(const plan of aliases){if(anchor?.id===plan.previous)anchor.id=plan.record.id;if(document.body.dataset.focusMessage===plan.previous)document.body.dataset.focusMessage=plan.record.id;document.dispatchEvent(new CustomEvent('oie:timeline-alias',{detail:{requested:plan.previous,canonical:plan.record.id}}))}
-  hooks(page.scope,starGeneration,page.startedAt);
+  hooks(page.scope,starGeneration,page.startedAt,deferCorrection?changedRows:undefined);
   if(!deferCorrection){correct();life.raf(correctAfterLayout);observe()}
   return true;
  }
  function observe(){
-  observer?.disconnect();resizer?.disconnect();
+  observer?.disconnect();
   if(resizer){
    // The composer and keyboard can resize the timeline while all rows keep their size.
    resizer.observe(root);
-   for(const row of rows())resizer.observe(row);
+   const mounted=new Set(rows());
+   for(const row of observedRows)if(!mounted.has(row))resizer.unobserve(row);
+   for(const row of mounted)if(!observedRows.has(row))resizer.observe(row);
+   observedRows=mounted;
   }
   if(failed||busy||disposed||focusPending)return;
   if(observer){if(older)observer.observe(edge('older'));if(newer)observer.observe(edge('newer'))}
@@ -237,6 +272,65 @@ window.OieRuntime.register('timeline',life=>{
  }
  function normalizedRows(before,plans){const items=new Map(before.map(item=>[item.id,item]));for(const plan of plans){if(!items.has(plan.previous))continue;items.delete(plan.previous);const existing=items.get(plan.record.id);if(existing&&existing.ms!==plan.record.ms)throw Error('alias_timestamp');if(!existing)items.set(plan.record.id,plan.record)}return [...items.values()].sort(tuple)}
  function endpoint(mode,direction='',cursor='',bounds){const url=new URL('/ui/timeline',location.origin);for(const [key,value]of Object.entries({engineId:identity.engine,accountId:identity.account,conversationId:identity.conversation,mode,direction,cursor,lang:document.documentElement.lang,theme:document.documentElement.dataset.mode||'system',...(bounds||{})}))if(value)url.searchParams.set(key,value);return url}
+ function discardBuffer(){
+  bufferedPage?.controller.abort();
+  bufferedPage=undefined;
+ }
+ function invalidateHistory(){
+  historyVersion++;
+  discardBuffer();
+ }
+ function needsArchive(direction,bound){
+  const covered=Number(root.dataset.archiveCovered||0);
+  return direction==='older'&&remoteOlder()&&(!older||covered>0&&bound.ms<=covered);
+ }
+ async function readPage(url,signal,prefetch=false){
+  const startedAt=performance.now();
+  const options={credentials:'same-origin',cache:'no-store',redirect:'error',signal};
+  if(prefetch)options.headers={'X-Oie-Timeline-Prefetch':'1'};
+  const response=await life.fetch(url,options);
+  if(!response.ok||!response.headers.get('Content-Type')?.startsWith('text/html'))throw Error('response');
+  const html=await response.text();
+  if(html.length>12*1024*1024)throw Error('large');
+  signal.throwIfAborted();
+  const scope=new DOMParser().parseFromString(html,'text/html');
+  const page=parse(scope,url.searchParams.get('mode')==='window'?200:50);
+  if(!page)throw Error('request');
+  page.startedAt=startedAt;
+  return page;
+ }
+ const eventCursor=()=>window.OieEvents?.latest(document.body.dataset.eventCursor);
+ function currentBuffer(buffer,url){
+  return buffer.url===url.href&&buffer.version===historyVersion&&buffer.eventCursor===eventCursor()&&performance.now()-buffer.startedAt<30000;
+ }
+ function prefetchNext(direction){
+  if(!(direction==='older'?older:newer))return;
+  const row=direction==='older'?root.querySelector(':scope>[data-message-source]'):rows().at(-1);
+  if(!row||needsArchive(direction,{ms:Number(row.dataset.createdMs)}))return;
+  const url=endpoint('page',direction,row.dataset.messageId);
+  discardBuffer();
+  const controller=new AbortController(),timeout=life.timeout(()=>controller.abort(),12000);
+  const buffer={
+   controller,url:url.href,version:historyVersion,eventCursor:eventCursor(),startedAt:performance.now(),
+   starGeneration:Number(document.body.dataset.starGeneration||0)
+  };
+  buffer.read=readPage(url,controller.signal,true).catch(()=>null).finally(()=>clearTimeout(timeout));
+  bufferedPage=buffer;
+ }
+ function beforePaint(signal){
+  if(document.hidden||signal.aborted)return;
+  return new Promise(resolve=>{
+   function ready(){
+    cancelAnimationFrame(frame);
+    document.removeEventListener('visibilitychange',ready);
+    signal.removeEventListener('abort',ready);
+    resolve();
+   }
+   const frame=requestAnimationFrame(ready);
+   document.addEventListener('visibilitychange',ready);
+   signal.addEventListener('abort',ready,{once:true});
+  });
+ }
  async function request(mode,direction,manual=false,target='',options={}){let nextRequest,pageMerged=false;
   if(disposed||busy||!manual&&failed)return;if(mode==='page'&&!(direction==='older'?older||remoteOlder():newer))return;
   retryMode=mode;
@@ -247,13 +341,15 @@ window.OieRuntime.register('timeline',life=>{
   const before=current(),replyCheck=options.pendingReplies===true;
   const range=replyCheck?before.filter(item=>item.node.querySelector('[data-reply-unavailable]')):before;
   if(!range.length&&mode!=='context')return false;
-  const bound=direction==='older'?before[0]:before.at(-1),bounds={oldest:range[0]?.id||'',newest:range.at(-1)?.id||''},url=mode==='window'?endpoint(mode,'','',bounds):mode==='context'?endpoint(mode,'',target):endpoint(mode,direction,bound.id),generation=++epoch,starGeneration=Number(document.body.dataset.starGeneration||0);
+  const bound=direction==='older'?before[0]:before.at(-1),bounds={oldest:range[0]?.id||'',newest:range.at(-1)?.id||''},url=mode==='window'?endpoint(mode,'','',bounds):mode==='context'?endpoint(mode,'',target):endpoint(mode,direction,bound.id),generation=++epoch;
+  let starGeneration=Number(document.body.dataset.starGeneration||0);
   busy=true;retryDirection=replyCheck?'':direction;retryMode=mode;retryTarget=target;failed='';
   // Loading feedback sits in a reserved edge slot and leaves the rows in place.
   if(mode==='page')renderControls();else controls();
   observe();controller=new AbortController();
-  const oldestCovered=Number(root.dataset.archiveCovered||0);
-  const loadArchive=mode==='page'&&direction==='older'&&remoteOlder()&&(!older||oldestCovered>0&&bound.ms<=oldestCovered);
+  const loadArchive=mode==='page'&&needsArchive(direction,bound);
+  const prefetched=mode==='page'&&!loadArchive&&bufferedPage&&currentBuffer(bufferedPage,url)?bufferedPage:null;
+  if(!prefetched)discardBuffer();
   const timer=life.timeout(()=>controller.abort(),loadArchive?65000:12000);
   try{
    if(loadArchive){
@@ -262,32 +358,32 @@ window.OieRuntime.register('timeline',life=>{
     if(!older&&result?.outcome==='unavailable')throw Error('archive');
     if(result?.outcome==='complete')exhaustedArchiveEdge=bound.id;
    }
-   const startedAt=performance.now();
-   const response=await life.fetch(url,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});if(!response.ok||!response.headers.get('Content-Type')?.startsWith('text/html'))throw Error('response');const html=await response.text();if(html.length>12*1024*1024)throw Error('large');if(disposed||generation!==epoch)return;
-   const pageDocument=new DOMParser().parseFromString(html,'text/html'),page=parse(pageDocument,mode==='window'?200:50);if(!page||page.data.mode!==mode||(mode==='page'||mode==='context')&&page.data.cursor!==(mode==='context'?target:bound.id)||mode==='page'&&page.data.direction!==direction||mode==='window'&&(page.data.requestOldest!==bounds.oldest||page.data.requestNewest!==bounds.newest))throw Error('request');
-   page.startedAt=startedAt;
+   let page;
+   if(prefetched){
+    const abort=()=>prefetched.controller.abort();
+    controller.signal.addEventListener('abort',abort,{once:true});
+    page=await prefetched.read;
+    controller.signal.removeEventListener('abort',abort);
+    if(bufferedPage===prefetched)bufferedPage=undefined;
+    // The buffer can become stale while the response or animation frame is pending.
+    if(page&&generation===epoch&&!disposed&&!controller.signal.aborted)await beforePaint(controller.signal);
+    if(!page||!currentBuffer(prefetched,url))page=null;
+    else starGeneration=prefetched.starGeneration;
+   }
+   if(disposed||generation!==epoch||life.signal.aborted)return;
+   if(!page){
+    page=await readPage(url,controller.signal);
+    if(mode==='page')await beforePaint(controller.signal);
+   }
+   if(disposed||generation!==epoch||life.signal.aborted)return;
+   controller.signal.throwIfAborted();
+   const pageDocument=page.scope;
+   if(page.data.mode!==mode||(mode==='page'||mode==='context')&&page.data.cursor!==(mode==='context'?target:bound.id)||mode==='page'&&page.data.direction!==direction||mode==='window'&&(page.data.requestOldest!==bounds.oldest||page.data.requestNewest!==bounds.newest))throw Error('request');
    if(replyCheck){
     const pending=new Set(range.map(item=>item.id));
     const resolved=page.entries.filter(item=>pending.has(item.id)&&item.node.querySelector('[data-reply-target]'));
     if(resolved.length)merge({...page,entries:resolved},{starGeneration});
     return;
-   }
-   // Commit against the current scrolling frame. Between frames WebKit can
-   // report its previous compositor position after accepting a prepend.
-   if(mode==='page'&&!document.hidden){
-    await new Promise(resolve=>{
-     function ready(){
-      cancelAnimationFrame(frame);
-      document.removeEventListener('visibilitychange',ready);
-      signal.removeEventListener('abort',ready);
-      resolve();
-     }
-     const signal=controller.signal;
-     const frame=requestAnimationFrame(ready);
-     document.addEventListener('visibilitychange',ready);
-     signal.addEventListener('abort',ready,{once:true});
-    });
-    if(disposed||generation!==epoch)return;
    }
    const proofs=aliasPlans(pageDocument,mode==='page'?[bound.id]:mode==='context'?[target]:[bounds.oldest,bounds.newest]);
    const aliases=proofs.filter(plan=>!plan.release),normalized=normalizedRows(current(),aliases),lower=normalized[0],upper=normalized.at(-1),canonicalBound=mode==='page'?normalized.find(item=>item.id===(page.data.canonicalCursor||bound.id)):null;
@@ -360,6 +456,7 @@ window.OieRuntime.register('timeline',life=>{
     if(pageMerged){
      // The merge captured the reader immediately before changing the rows.
      renderControls();correct();life.raf(correctAfterLayout);
+     prefetchNext(direction);
     }else controls();
     observe();
     if(nextRequest&&!focusPending)life.timeout(()=>request(nextRequest.mode,nextRequest.direction,true,nextRequest.target||''),0);
@@ -381,6 +478,7 @@ window.OieRuntime.register('timeline',life=>{
   try{
    const response=await life.fetch(endpoint('context','',id),{cache:'no-store',redirect:'error'});
    if(disposed||response.status!==404||!row.isConnected||row.dataset.messageRevision!==revision)return;
+   invalidateHistory();
    rememberHidden(id,revision);
    if(busy){epoch++;controller?.abort()}
    const focused=row.contains(document.activeElement);
@@ -395,6 +493,7 @@ window.OieRuntime.register('timeline',life=>{
   if(disposed||!Array.isArray(ids)||!ids.length)return;
   const retired=new Set(ids.filter(uuid));
   if(!retired.size)return;
+  invalidateHistory();
   for(const id of retired)expired.add(id);
   while(expired.size>1000)expired.delete(expired.values().next().value);
   if(busy){epoch++;controller?.abort()}
@@ -483,6 +582,7 @@ window.OieRuntime.register('timeline',life=>{
  // A newer target invalidates an unfinished request before it can mount rows.
  function cancelFocus(){focusEpoch++;if(focusPending){epoch++;controller?.abort()}focusPending=false}
  async function focus(id,options={}){
+  invalidateHistory();
   const generation=++focusEpoch;focusPending=true;
   if(disposed||!uuid(id)||document.body.dataset.engineId!==identity.engine||document.body.dataset.accountId!==identity.account||document.body.dataset.conversationId!==identity.conversation){focusPending=false;return false}
   if(busy){epoch++;controller?.abort()}
@@ -528,7 +628,8 @@ window.OieRuntime.register('timeline',life=>{
  life.on(root,'touchend',loadArchiveAtTop,{passive:true});
  life.on(root,'keydown',event=>{if(event.target===root&&['ArrowUp','PageUp','Home'].includes(event.key))loadArchiveAtTop()});
  life.on(document,'oie:timeline-replacing',()=>{
-  cancelFocus();epoch++;controller?.abort();observer?.disconnect();resizer?.disconnect();
+  invalidateHistory();cancelFocus();epoch++;controller?.abort();observer?.disconnect();resizer?.disconnect();
+  observedRows.clear();
  });
  life.on(document,'oie:timeline-latest',event=>{
   const page=parse(root,50);if(!page)return;
@@ -541,9 +642,10 @@ window.OieRuntime.register('timeline',life=>{
   // Arrivals can outpace the latest fragment while it is in flight.
   document.dispatchEvent(new Event('oie:refresh-request'));
  });
+ for(const name of ['open','error','engine-changed'])life.on(window.OieEvents?.target,name,invalidateHistory);
  life.on(document,'oie:timeline-snapshot',event=>refresh(event.detail.page,event.detail.startedAt));
  life.on(document,'oie:actions-refreshed',()=>{if(!busy&&!failed)observe()});
  life.on(document,'keydown',event=>{if(event.key==='Escape'&&failed==='paused')life.timeout(()=>{failed='';controls();observe()},200)});
- life.cleanup(()=>{disposed=true;focusEpoch++;epoch++;controller?.abort();observer?.disconnect();resizer?.disconnect();if(window.OieTimeline===api)delete window.OieTimeline});
+ life.cleanup(()=>{discardBuffer();disposed=true;focusEpoch++;epoch++;controller?.abort();observer?.disconnect();resizer?.disconnect();if(window.OieTimeline===api)delete window.OieTimeline});
  avatarGroups();renderControls();life.raf(()=>{capture();observe()});
 });

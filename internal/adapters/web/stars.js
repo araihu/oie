@@ -20,12 +20,12 @@ window.OieRuntime.register('stars', life => {
   function save(value){journals.set(value.messageId,value);try{localStorage.setItem(key(value.messageId),JSON.stringify(value));}catch{denied=true;}if(denied)warning();}
   function clear(id){journals.delete(id);try{localStorage.removeItem(key(id));}catch{denied=true;warning();}}
   function announce(message){const node=document.querySelector('#oie-star-status');if(node)node.textContent=message || '';}
-  function render(){
-    for(const row of document.querySelectorAll('[data-message-id][data-message-source]')){
+  function render(rows){
+    for(const row of rows||document.querySelectorAll('[data-message-id][data-message-source]')){
       const value=states.get(row.dataset.messageId),starred=!!value?.known&&!!value.starred;row.dataset.starred=String(starred);
       const indicator=row.querySelector('[data-message-star-indicator]');if(indicator&&!indicator.matches('button[data-star-message]'))indicator.hidden=!starred;
     }
-    for(const button of document.querySelectorAll('[data-star-message],[id^="star-message-"]')){
+    for(const button of window.OieRuntime.queryRows(rows,'[data-star-message],[id^="star-message-"]')){
       if(button.id?.startsWith('star-message-'))button.dataset.starMessage=button.id.slice(13);
       const id=button.dataset.starMessage,shared=button.hasAttribute('data-shared-star');
       if(shared&&!states.has(id))states.set(id,sharedState(button));
@@ -52,9 +52,13 @@ window.OieRuntime.register('stars', life => {
     readTimes.set(id,startedAt);
     states.set(id,state);
   }
-  function read(root,startedAt=performance.now()){
+  function read(root,startedAt=performance.now(),rows){
     const data=root.querySelector('#oie-star-data');if(!data)return;
-    if(data.dataset.known!=='true'){for(const [id,value] of states)applySnapshot(id,{...value,known:false},startedAt);return;}
+    if(data.dataset.known!=='true'){
+      const ids=rows?rows.map(row=>row.dataset.messageId):states.keys();
+      for(const id of ids)applySnapshot(id,{...states.get(id),known:false},startedAt);
+      return;
+    }
     for(const row of data.querySelectorAll('[data-star-state]'))applySnapshot(row.dataset.starSource,{known:true,starred:row.dataset.starred==='true',revision:row.dataset.revision||null},startedAt);
   }
   function sharedState(button){
@@ -94,7 +98,7 @@ window.OieRuntime.register('stars', life => {
     if(state && event.detail.starGeneration===generation){
       applySnapshot(state.menuState,{known:state.starKnown==='true',starred:state.starred==='true',revision:state.revision||null},Number(state.startedAt));
     }
-    render();
+    render(event.detail?.rows);
   });
   function refreshStarredPage(current,fresh,scroll,heading){
     if(!current||!fresh||current.dataset.version===fresh.dataset.version)return;
@@ -159,8 +163,12 @@ window.OieRuntime.register('stars', life => {
     document.dispatchEvent(new CustomEvent('oie:starred-content',{detail:{current,fresh}}));
   }
   life.on(document,'oie:stars-refresh',event=>{
+    const {page,rows,startedAt}=event.detail;
+    if(rows){
+      if(event.detail.generation===generation)read(page,startedAt,rows);
+      return;
+    }
     if(event.detail.generation!==generation){render();return;}
-    const page=event.detail.page;
     const info=document.querySelector('[data-info-stars]');
     refreshStarredPage(info,page.querySelector('#live-info-content [data-info-stars]'),
       document.getElementById('details-body'),()=>info.querySelector('[data-info-heading]'));

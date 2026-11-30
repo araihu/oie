@@ -12,6 +12,7 @@ window.OieRuntime.register('live', (life, route) => {
   const recoveringView = document.getElementById('oie-route')?.hasAttribute('data-engine-unavailable');
   const events = window.OieEvents, inbox = window.OieInbox;
   const csrf = document.querySelector('meta[name="oie-csrf"]')?.content || '';
+  const messageDays = new WeakMap();
   let accountRenameEpoch = 0;
   let pendingRequests = 0, refreshTimer, refreshing = false, refreshAgain = false;
   const initialList = document.getElementById('conversation-list');
@@ -791,7 +792,7 @@ window.OieRuntime.register('live', (life, route) => {
   life.on(document,'oie:actions-refreshed',event=>{
     const state=event.detail?.menuState;
     if(state)applyComposerActions(state,Number(state.startedAt));
-    renderReply();renderEdit();
+    if(!event.detail?.rows){renderReply();renderEdit()}
   });
   const validExcerptDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
   class ReplySourceUnavailable extends Error {}
@@ -1090,15 +1091,22 @@ window.OieRuntime.register('live', (life, route) => {
     field.value = preserveDraft ? draft : label;
     form.elements.namedItem('expectedRevisionId').value = revision;
   }
-  function localizeTimes(root=document) {
-    window.OieTime.localize(root);
+  function localizeTimes(root=document,rows) {
+    if(rows)window.OieTime.localizeRows(rows);
+    else window.OieTime.localize(root);
     const timeline=root.querySelector('#message-timeline');if(!timeline)return;
     const obsolete=new Set(timeline.querySelectorAll(':scope > .oie-day-divider'));
     const key=date=>window.OieTime.dateKey(date,'day');
-    const today=key(new Date());let previous='';
+    const today=key(new Date()),zone=window.OieTime.timeZone();let previous='';
     for(const row of timeline.querySelectorAll(':scope>[data-message-id],:scope>[data-pending-send]')){
-      const date=new Date(row.dataset.createdAt);if(Number.isNaN(date.getTime()))continue;
-      const current=key(date);if(current===previous)continue;previous=current;
+      const timestamp=row.dataset.createdAt;
+      let day=messageDays.get(row);
+      if(!day||day.timestamp!==timestamp||day.zone!==zone){
+        const date=new Date(timestamp);if(Number.isNaN(date.getTime()))continue;
+        day={timestamp,zone,date,key:key(date)};
+        messageDays.set(row,day);
+      }
+      const current=day.key;if(current===previous)continue;previous=current;
       let divider=row.previousElementSibling;
       const mounted=obsolete.delete(divider);
       if(!mounted){
@@ -1112,7 +1120,7 @@ window.OieRuntime.register('live', (life, route) => {
         divider.replaceChildren(time);
       }
       if(time.dateTime!==row.dataset.createdAt)time.dateTime=row.dataset.createdAt;
-      const label=current===today?text('today'):window.OieTime.format(date,{dateStyle:'medium'});
+      const label=current===today?text('today'):window.OieTime.format(day.date,{dateStyle:'medium'});
       if(time.textContent!==label)time.textContent=label;
       if(!mounted)row.before(divider);
     }
@@ -2015,7 +2023,15 @@ window.OieRuntime.register('live', (life, route) => {
     if(life.signal.aborted)return;
     scheduleRefresh();
   });
-  life.on(document,'oie:timeline-content',event=>{renderEditMarkers();readAvatars(event.detail.page);applyAvatars();localizeTimes();if(highlightedMessage)document.querySelector(`#message-timeline [data-message-id="${CSS.escape(highlightedMessage)}"]`)?.classList.add('oie-reply-highlight');});
+  life.on(document,'oie:timeline-content',event=>{
+    const {page,rows}=event.detail;
+    if(!rows||editSession||lastEditReceipt)renderEditMarkers();
+    readAvatars(page);
+    if(rows){for(const row of rows)applyAvatars(row)}
+    else applyAvatars();
+    localizeTimes(document,rows);
+    if(highlightedMessage)document.querySelector(`#message-timeline [data-message-id="${CSS.escape(highlightedMessage)}"]`)?.classList.add('oie-reply-highlight');
+  });
   life.on(document,'oie:timeline-latest',()=>{
     clearTimeout(highlightTimer);highlightedMessage='';
     const timeline=document.getElementById('message-timeline');

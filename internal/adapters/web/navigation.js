@@ -1035,7 +1035,10 @@
    if(dismissingDrawer&&event.detail?.id===dismissingDrawer)event.preventDefault();
   });
  });
- document.addEventListener('oie:navigation-upgrade',()=>upgrade(app()));
+ document.addEventListener('oie:navigation-upgrade',event=>{
+  if(event.detail?.rows){for(const row of event.detail.rows)upgrade(row)}
+  else upgrade(app());
+ });
  document.addEventListener('oie:shared-search-settled',()=>{currentURL=location.href;});
  function rememberInfoSharedPage(root){
   rememberSharedPage(root.querySelector('#info-shared-pagination [data-shared-page]'),true);

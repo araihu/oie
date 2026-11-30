@@ -18,7 +18,9 @@ Pagination belongs to the conversation region, keeping the composer and conversa
 
 While the reader moves toward a retained history boundary, paging can start one viewport before the edge. Short timelines use at most one third of the scrollable distance for each trigger. The edge controls still handle short lists, protected rows and explicit retries.
 
-For a foreground page load, the browser commits the response in an animation frame. Immediately before changing the rows, it locates the first visible message by binary search and records its pixel offset. It updates the page and its edge controls together, then restores the anchor once. Later media or composer resizes use the existing resize observer. Keeping the prepend and scroll correction in the same rendering frame also avoids a stale scroll position observed in iPhone Safari.
+After mounting a history page, Oiê prepares one additional page in the same direction in memory. A matching foreground load reuses it, including an in-flight response. Conversation navigation, cursor changes and history updates invalidate buffered pages. Protocol archive requests run when the reader needs them.
+
+For a foreground page load, the browser commits the response in an animation frame. Immediately before changing the rows, it locates the first visible message by binary search and records its pixel offset. It updates the page and its edge controls together, then restores the anchor once. Each contiguous group of new rows is inserted together. Timestamp localization, action setup and HTMX processing work on new and updated rows. Later media or composer resizes use the existing resize observer. Keeping the prepend and scroll correction in the same rendering frame also avoids a stale scroll position observed in iPhone Safari.
 
 Live snapshots must preserve the loaded window. A historical window cannot receive a disconnected latest page across an unloaded gap. Visible revisions and metadata can refresh through bounded reads of the existing interval. New arrivals follow the bottom only at a contiguous live edge; otherwise the shortcut takes the user to a fresh latest page.
 

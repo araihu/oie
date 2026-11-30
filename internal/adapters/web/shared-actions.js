@@ -51,7 +51,7 @@ window.OieRuntime.register('shared-actions', life => {
   try{if(!document.execCommand('copy'))throw Error('clipboard_unavailable');}finally{field.remove();previous?.focus({preventScroll:true});}
  }
  function syncMenus(){for(const scope of document.querySelectorAll('[data-shared-actions]')){const preview=scope.closest('[data-shared-item]')?.querySelector('[data-preview-id]'),button=scope.querySelector('[id^="shared-refresh-"]');if(button&&preview)button.disabled=preview.dataset.previewState==='queued'||preview.dataset.previewRefreshing==='true';}}
- life.on(document,'oie:actions-refreshed',syncMenus);life.on(document,'oie:info-content',syncMenus);life.raf(syncMenus);
+ life.on(document,'oie:actions-refreshed',event=>{if(!event.detail?.rows)syncMenus()});life.on(document,'oie:info-content',syncMenus);life.raf(syncMenus);
  life.on(document,'click',async event=>{
   const item=event.target.closest('[id^="shared-copy-"],[id^="shared-download-"],[id^="shared-refresh-"]');
   if(!item||item.disabled)return;
