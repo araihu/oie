@@ -420,6 +420,8 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
     const globalSearchNodes=await page.evaluate(()=>{window.concurrentSearchNodes={input:document.getElementById('conversation-search'),results:document.getElementById('message-search-results'),composer:document.getElementById('message-composer')};return{query:document.getElementById('conversation-search').value}});
     await page.locator('#chat-options button').first().click();await page.locator('#chat-search-messages:visible').click();
     const chatSearch=page.locator('[data-conversation-search]'),chatQuery=page.locator('#conversation-search-query');await chatQuery.waitFor({state:'visible'});await page.locator('#chat-options [role=menu]').waitFor({state:'hidden'});
+    const idleGap=await chatSearch.locator('form').evaluate(node=>node.getBoundingClientRect().bottom-node.querySelector('details').getBoundingClientRect().bottom);
+    assert(idleGap<=1,'idle search must end at the filter disclosure');
     const orderedMatches=corpus.filter(message=>message.conversationId===chat.id&&message.originalText.includes('Telescope')).sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime()||b.id.localeCompare(a.id));
     const selected=()=>chatSearch.getAttribute('data-search-selected');
     const roomHighlights=()=>page.evaluate(()=>Array.from(CSS.highlights.get('oie-room-search')||[],range=>range.toString()));
