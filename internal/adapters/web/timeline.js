@@ -90,7 +90,16 @@ window.OieRuntime.register('timeline',life=>{
   measuredScrollTop=root.scrollTop;
   follow=liveAttached&&atBottom();
   if(follow){anchor=null;return}
-  const viewport=root.getBoundingClientRect(),item=rows().find(row=>row.getBoundingClientRect().bottom>viewport.top);
+  // Rows are in visual order even when replies or media make their heights differ.
+  const viewportTop=root.getBoundingClientRect().top;
+  const entries=root.querySelectorAll(':scope>[data-message-id][data-message-source]');
+  let start=0,end=entries.length;
+  while(start<end){
+   const middle=Math.floor((start+end)/2);
+   if(entries[middle].getBoundingClientRect().bottom<=viewportTop)start=middle+1;
+   else end=middle;
+  }
+  const item=entries[start];
   anchor=item?{id:item.dataset.messageId,top:item.getBoundingClientRect().top}:null;
  }
  const needsLatestPage=()=>!liveAttached||newer&&!!failed;
@@ -171,7 +180,7 @@ window.OieRuntime.register('timeline',life=>{
   for(const attribute of item.node.attributes)node.setAttribute(attribute.name,attribute.value);
   if(active&&!active.isConnected)(activeID&&node.querySelector('#'+CSS.escape(activeID))||node).focus({preventScroll:true});
  }
- function merge(page,{direction='update',authoritative=false,starGeneration=Number(document.body.dataset.starGeneration||0),aliases=[],reset=false,retired=new Set()}={}){
+ function merge(page,{direction='update',authoritative=false,starGeneration=Number(document.body.dataset.starGeneration||0),aliases=[],reset=false,retired=new Set(),deferCorrection=false}={}){
   const old=current(),logical=normalizedRows(old,aliases);for(const plan of aliases){const original=old.find(item=>item.id===plan.previous);if(original&&interactionProtected(original.node)){failed='paused';retryDirection=direction==='older'?'older':'newer';controls();return false}}
   const entries=page.entries.filter(item=>!expired.has(item.id)&&hiddenRevisions.get(item.id)!==item.node.dataset.messageRevision);
   const relocated=new Set();
@@ -204,7 +213,10 @@ window.OieRuntime.register('timeline',life=>{
   };
   if(window.Alpine?.mutateDom)window.Alpine.mutateDom(apply);else apply();avatarGroups();
   if(trimmed.length){if(direction==='older'){newer=true;liveAttached=false}else older=true}
-  for(const plan of aliases){if(anchor?.id===plan.previous)anchor.id=plan.record.id;if(document.body.dataset.focusMessage===plan.previous)document.body.dataset.focusMessage=plan.record.id;document.dispatchEvent(new CustomEvent('oie:timeline-alias',{detail:{requested:plan.previous,canonical:plan.record.id}}))}hooks(page.scope,starGeneration,page.startedAt);correct();life.raf(correctAfterLayout);observe();return true;
+  for(const plan of aliases){if(anchor?.id===plan.previous)anchor.id=plan.record.id;if(document.body.dataset.focusMessage===plan.previous)document.body.dataset.focusMessage=plan.record.id;document.dispatchEvent(new CustomEvent('oie:timeline-alias',{detail:{requested:plan.previous,canonical:plan.record.id}}))}
+  hooks(page.scope,starGeneration,page.startedAt);
+  if(!deferCorrection){correct();life.raf(correctAfterLayout);observe()}
+  return true;
  }
  function observe(){
   observer?.disconnect();resizer?.disconnect();
@@ -221,7 +233,7 @@ window.OieRuntime.register('timeline',life=>{
  }
  function normalizedRows(before,plans){const items=new Map(before.map(item=>[item.id,item]));for(const plan of plans){if(!items.has(plan.previous))continue;items.delete(plan.previous);const existing=items.get(plan.record.id);if(existing&&existing.ms!==plan.record.ms)throw Error('alias_timestamp');if(!existing)items.set(plan.record.id,plan.record)}return [...items.values()].sort(tuple)}
  function endpoint(mode,direction='',cursor='',bounds){const url=new URL('/ui/timeline',location.origin);for(const [key,value]of Object.entries({engineId:identity.engine,accountId:identity.account,conversationId:identity.conversation,mode,direction,cursor,lang:document.documentElement.lang,theme:document.documentElement.dataset.mode||'system',...(bounds||{})}))if(value)url.searchParams.set(key,value);return url}
- async function request(mode,direction,manual=false,target='',options={}){let nextRequest;
+ async function request(mode,direction,manual=false,target='',options={}){let nextRequest,pageMerged=false;
   if(disposed||busy||!manual&&failed)return;if(mode==='page'&&!(direction==='older'?older||remoteOlder():newer))return;
   retryMode=mode;
   if(mode==='page'&&!capacity(direction)){failed='paused';retryDirection=direction;controls();observe();return}
@@ -229,7 +241,10 @@ window.OieRuntime.register('timeline',life=>{
   const range=replyCheck?before.filter(item=>item.node.querySelector('[data-reply-unavailable]')):before;
   if(!range.length&&mode!=='context')return false;
   const bound=direction==='older'?before[0]:before.at(-1),bounds={oldest:range[0]?.id||'',newest:range.at(-1)?.id||''},url=mode==='window'?endpoint(mode,'','',bounds):mode==='context'?endpoint(mode,'',target):endpoint(mode,direction,bound.id),generation=++epoch,starGeneration=Number(document.body.dataset.starGeneration||0);
-  busy=true;retryDirection=replyCheck?'':direction;retryMode=mode;retryTarget=target;failed='';controls();observe();controller=new AbortController();
+  busy=true;retryDirection=replyCheck?'':direction;retryMode=mode;retryTarget=target;failed='';
+  // Loading feedback sits in a reserved edge slot and leaves the rows in place.
+  if(mode==='page')renderControls();else controls();
+  observe();controller=new AbortController();
   const oldestCovered=Number(root.dataset.archiveCovered||0);
   const loadArchive=mode==='page'&&direction==='older'&&remoteOlder()&&(!older||oldestCovered>0&&bound.ms<=oldestCovered);
   const timer=life.timeout(()=>controller.abort(),loadArchive?65000:12000);
@@ -249,6 +264,23 @@ window.OieRuntime.register('timeline',life=>{
     const resolved=page.entries.filter(item=>pending.has(item.id)&&item.node.querySelector('[data-reply-target]'));
     if(resolved.length)merge({...page,entries:resolved},{starGeneration});
     return;
+   }
+   // Commit against the current scrolling frame. Between frames WebKit can
+   // report its previous compositor position after accepting a prepend.
+   if(mode==='page'&&!document.hidden){
+    await new Promise(resolve=>{
+     function ready(){
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange',ready);
+      signal.removeEventListener('abort',ready);
+      resolve();
+     }
+     const signal=controller.signal;
+     const frame=requestAnimationFrame(ready);
+     document.addEventListener('visibilitychange',ready);
+     signal.addEventListener('abort',ready,{once:true});
+    });
+    if(disposed||generation!==epoch)return;
    }
    const proofs=aliasPlans(pageDocument,mode==='page'?[bound.id]:mode==='context'?[target]:[bounds.oldest,bounds.newest]);
    const aliases=proofs.filter(plan=>!plan.release),normalized=normalizedRows(current(),aliases),lower=normalized[0],upper=normalized.at(-1),canonicalBound=mode==='page'?normalized.find(item=>item.id===(page.data.canonicalCursor||bound.id)):null;
@@ -295,8 +327,9 @@ window.OieRuntime.register('timeline',life=>{
     if(retired.has(document.body.dataset.focusMessage))setSource('');
    }
    const active=document.activeElement,focusInTimeline=before.some(item=>item.node.contains(active));
-   if(merge(page,{direction:mode==='page'?direction:'update',authoritative:mode==='window',starGeneration,aliases,retired})){
-    if(mode==='page'){if(direction==='older')older=page.data.hasOlder==='true';else{newer=page.data.hasNewer==='true';rememberLatest(page,page.data.newest||page.data.canonicalCursor)}}
+   if(merge(page,{direction:mode==='page'?direction:'update',authoritative:mode==='window',starGeneration,aliases,retired,deferCorrection:mode==='page'})){
+    pageMerged=mode==='page';
+    if(pageMerged){if(direction==='older')older=page.data.hasOlder==='true';else{newer=page.data.hasNewer==='true';rememberLatest(page,page.data.newest||page.data.canonicalCursor)}}
     for(const item of before)if(retired.has(item.id))rememberHidden(item.id,item.node.dataset.messageRevision);
     const focused=document.body.dataset.focusMessage;
     if(mode==='window'&&page.data.complete==='true'&&before.some(item=>item.id===focused)&&!current().some(item=>item.id===focused))setSource('');
@@ -313,7 +346,19 @@ window.OieRuntime.register('timeline',life=>{
     }else{failed='failed';retryDirection=direction||'older'}
    }
   }
-  finally{clearTimeout(timer);if(!disposed){busy=false;controls();observe();if(nextRequest&&!focusPending){life.timeout(()=>request(nextRequest.mode,nextRequest.direction,true,nextRequest.target||''),0)}else retryRefresh()}}
+  finally{
+   clearTimeout(timer);
+   if(!disposed){
+    busy=false;
+    if(pageMerged){
+     // The merge captured the reader immediately before changing the rows.
+     renderControls();correct();life.raf(correctAfterLayout);
+    }else controls();
+    observe();
+    if(nextRequest&&!focusPending)life.timeout(()=>request(nextRequest.mode,nextRequest.direction,true,nextRequest.target||''),0);
+    else retryRefresh();
+   }
+  }
  }
  function retryRefresh(){
   if(refreshAgain&&!focusPending){refreshAgain=false;life.timeout(()=>refresh(refreshPage,refreshStartedAt),100)}
