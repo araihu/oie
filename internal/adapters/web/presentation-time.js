@@ -58,9 +58,10 @@
   const calendarDate = {dateStyle: 'medium'};
   const agendaDay = {dateStyle: 'full'};
 
-  function localize(root) {
-    const today = dateKey(new Date(), 'day');
-    for (const node of root.querySelectorAll('time[datetime]:not([data-day])')) {
+  const timestamps='time[datetime]:not([data-day])';
+  function localizeTimestamps(nodes){
+    const today=dateKey(new Date(),'day');
+    for(const node of nodes){
       const date = new Date(node.dateTime);
       if (Number.isNaN(date.getTime())) continue;
       const options = node.matches(preciseDates) ? editTime : node.matches(fullDates) ? dateAndTime :
@@ -71,6 +72,10 @@
         : format(date, options);
       if (node.textContent !== label) node.textContent = label;
     }
+  }
+  function localizeRows(rows){localizeTimestamps(window.OieRuntime.queryRows(rows,timestamps))}
+  function localize(root) {
+    localizeTimestamps(root.querySelectorAll(timestamps));
     for (const list of root.querySelectorAll('[data-schedule-agenda]')) {
       let previous;
       for (const heading of list.querySelectorAll('time[data-scheduled-day]')) {
@@ -92,7 +97,7 @@
     refreshTimes();
   }
 
-  window.OieTime = {format, dateKey, localize, timeZone: () => timeZone || systemTimeZone};
+  window.OieTime = {format, dateKey, localize, localizeRows, timeZone: () => timeZone || systemTimeZone};
   window.addEventListener('focus', () => {
     const nextSystemTimeZone = deviceTimeZone();
     if (nextSystemTimeZone === systemTimeZone) return;

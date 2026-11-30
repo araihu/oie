@@ -38,10 +38,10 @@ window.OieRuntime.register('previews', life => {
     if(!observers.has(root))observers.set(root,new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting&&entry.target.isConnected)near.add(entry.target);else near.delete(entry.target);}scheduleAutomatic();},{root,rootMargin:'240px 0px',threshold:0.01}));
     return observers.get(root);
   }
-  function trackImages(){
+  function trackImages(rows){
     for(const [root,observer] of observers)if(!root.isConnected){observer.disconnect();observers.delete(root);}
     for(const scope of observed)if(!scope.isConnected||scopeRoots.get(scope)!==previewRoot(scope)){observers.get(scopeRoots.get(scope))?.unobserve(scope);scopeRoots.delete(scope);observed.delete(scope);near.delete(scope);}
-    for(const scope of document.querySelectorAll('#message-timeline [data-preview-kind="image"],#shared-content-scroll [data-preview-kind="image"],#info-shared-results [data-preview-kind="image"],[data-favorite-source] [data-preview-kind="image"],[data-forward-preview] [data-preview-kind="image"]')){
+    for(const scope of window.OieRuntime.queryRows(rows,'#message-timeline [data-preview-kind="image"],#shared-content-scroll [data-preview-kind="image"],#info-shared-results [data-preview-kind="image"],[data-favorite-source] [data-preview-kind="image"],[data-forward-preview] [data-preview-kind="image"]')){
       if(!observed.has(scope)){const root=previewRoot(scope);observed.add(scope);scopeRoots.set(scope,root);observerFor(root)?.observe(scope);}
     }
     if(typeof IntersectionObserver!=='function')measureImages();scheduleAutomatic();
@@ -75,17 +75,26 @@ window.OieRuntime.register('previews', life => {
       scope.closest('[data-message-id]')?.querySelector('#load-preview-' + CSS.escape(scope.dataset.previewId));
     if (action) syncLoadAction(action, scope);
   }
-  function syncLoadActions() {
-    for (const action of document.querySelectorAll(loadActions)) syncLoadAction(action, imageForLoadAction(action));
+  function syncSharedRefresh(scope) {
+    const button=scope.closest('[data-shared-item]')?.querySelector('[data-shared-actions] [id^="shared-refresh-"]');
+    if(button)button.disabled=scope.dataset.previewState==='queued'||scope.dataset.previewRefreshing==='true'||refreshing.has(scope.dataset.previewId);
   }
-  life.raf(syncLoadActions);
+  function syncSharedRefreshes() {
+    for(const scope of document.querySelectorAll('[data-shared-item] [data-preview-kind="link"]'))syncSharedRefresh(scope);
+  }
+  function syncLoadActions(rows) {
+    for (const action of window.OieRuntime.queryRows(rows,loadActions)) syncLoadAction(action, imageForLoadAction(action));
+  }
+  life.raf(()=>{syncLoadActions();syncSharedRefreshes()});
   life.on(document, 'oie:image-preview-error', event => {
     const scope = event.target.closest('[data-preview-kind="image"]');
     if (scope) syncImageLoad(scope);
   });
-  life.on(document,'oie:actions-refreshed',()=>{
-    syncLoadActions();
-    for(const save of document.querySelectorAll('[data-message-menu-slot] [id^="save-preview-"]')){
+  life.on(document,'oie:actions-refreshed',event=>{
+    const rows=event.detail?.rows;
+    syncLoadActions(rows);
+    if(!rows)syncSharedRefreshes();
+    for(const save of window.OieRuntime.queryRows(rows,'[data-message-menu-slot] [id^="save-preview-"]')){
       const scope=document.querySelector('[data-preview-id="'+CSS.escape(save.id.slice(13))+'"]');
       save.hidden=save.disabled=!scope?.dataset.previewFile;
     }
@@ -112,6 +121,7 @@ window.OieRuntime.register('previews', life => {
     const save=scope.querySelector('[id^="save-preview-"]')||document.getElementById('save-preview-'+scope.dataset.previewId);
     if(save){save.disabled=!scope.dataset.previewFile;save.hidden=!scope.dataset.previewFile;}
     syncImageLoad(scope);
+    if(scope.dataset.previewKind==='link')syncSharedRefresh(scope);
     if(viewing===scope.dataset.previewId&&contextOf(scope)===viewerOrigin)updateViewer(scope);
   }
   function updateViewer(scope) {
@@ -166,7 +176,7 @@ window.OieRuntime.register('previews', life => {
       (target||row)?.focus({preventScroll:true});
     },0);
   });
-  function synchronize(root) {
+  function synchronize(root,rows) {
     if(!root||life.signal.aborted)return;
     for(const fresh of root.querySelectorAll('#live-timeline [data-message-presentation]')) {
       const id=fresh.closest('[data-message-id]')?.dataset.messageId;
@@ -182,7 +192,7 @@ window.OieRuntime.register('previews', life => {
     if (liveTimeline && timeline) {
       // A preview can disappear without changing the message text or revision.
       // Only remove an image after a successful preview read for this row.
-      for (const current of timeline.querySelectorAll('[data-message-previews] > template[data-viewer-source]')) {
+      for (const current of window.OieRuntime.queryRows(rows||[timeline],'[data-message-previews] > template[data-viewer-source]')) {
         const container = current.parentElement;
         const id = container.dataset.messagePreviews;
         const freshRow = liveTimeline.querySelector('[data-message-id="' + CSS.escape(id) + '"]');
@@ -228,10 +238,11 @@ window.OieRuntime.register('previews', life => {
       }
       for(const scope of findAll(fresh.dataset.previewId))apply(scope,fresh.dataset);
     }
-    document.dispatchEvent(new CustomEvent('oie:actions-refreshed'));
+    if(!rows)document.dispatchEvent(new CustomEvent('oie:actions-refreshed'));
   }
+  life.on(document,'oie:timeline-previews',event=>{synchronize(event.detail.page,event.detail.rows);trackImages(event.detail.rows);});
   life.on(document,'oie:previews-refresh',event=>{synchronize(event.detail);trackImages();});
-  life.on(document,'oie:forward-content',trackImages);
+  life.on(document,'oie:forward-content',()=>trackImages());
   life.on(document,'oie:info-content',event=>{synchronize(event.detail.root);trackImages();});
   life.on(document,'oie:starred-content',event=>{
     const {current,fresh}=event.detail;

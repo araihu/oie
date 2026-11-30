@@ -42,7 +42,7 @@ window.OieRuntime.register('reactions',life=>{
   if(live)live.dataset.reactionState=JSON.stringify(s??null);
   if(s)snapshots.set(id,s);
  }
- function read(root,startedAt=performance.now(),liveRefresh=false){
+ function read(root,startedAt=performance.now(),liveRefresh=false,rows){
   if(room&&liveRefresh){
    latestRoomRefresh=Math.max(latestRoomRefresh,startedAt);
    if(withdrawnAt&&startedAt>=withdrawnAt&&roomState()==='joined')withdrawnAt=0;
@@ -88,7 +88,7 @@ window.OieRuntime.register('reactions',life=>{
     if(validIntent(intent,id)&&matches(s.pendingCommand,intent)&&!journals.has(id))save(intent);
    }
   }
-  render();
+  render(withdrawn?undefined:rows);
   if(preparation&&!activeSnapshot()?.eligible)close(false);else positionQuick();
  }
  function chipLabel(item){return item.emoji+' · '+item.count+(item.own?' · '+labels.remove:'')}
@@ -104,8 +104,8 @@ for(const item of s.items){if(selected&&selected!==item.emoji)continue;const row
   }
   return fragment;
  }
- function render(){
-  for(const region of document.querySelectorAll('[data-reaction-source]')){
+ function render(rows){
+  for(const region of window.OieRuntime.queryRows(rows,'[data-reaction-source]')){
    const id=region.dataset.reactionSource,s=snapshots.get(id);if(!s)continue;restore(id);const pending=journals.get(id),selected=s.items.some(item=>item.emoji===filters.get(id))?filters.get(id):'',active=region.contains(document.activeElement)?document.activeElement:null;
    const activeEmoji=active?.dataset.reactionEmoji,activeFilter=active?.dataset.reactionFilter;
    const signature=JSON.stringify([s.items,s.actors,s.eligible,pending?.operationKey,pending?.command?.state,pending?.missingReceipt,busy.has(id),selected]);if(region.dataset.reactionRendered===signature)continue;
@@ -398,11 +398,11 @@ for(const item of s.items){if(selected&&selected!==item.emoji)continue;const row
  life.on(document,'visibilitychange',()=>{if(document.hidden){cancelGesture();cancelPrimary();lastTap=null}});
  life.on(document,'keydown',event=>{if(event.key==='Escape'){cancelGesture();cancelPrimary();lastTap=null}});
  life.cleanup(()=>{cancelGesture();cancelPrimary();lastTap=null;suppressClick=null});
- life.on(document,'oie:timeline-content',event=>read(event.detail.page,event.detail.startedAt));
+ life.on(document,'oie:timeline-content',event=>read(event.detail.page,event.detail.startedAt,false,event.detail.rows));
  life.on(document,'oie:reaction-snapshots',event=>read(event.detail.page,event.detail.startedAt,true));
  life.on(document,'oie:message-updated',event=>checkUpdatedReceipt(event.detail.id));
  life.on(document,'oie:room-reaction-visibility-withdrawn',()=>{if(room){withdrawnAt=performance.now();read(document,withdrawnAt)}});
- life.on(document,'oie:actions-refreshed',render);
+ life.on(document,'oie:actions-refreshed',event=>{if(!event.detail?.rows)render()});
  life.cleanup(()=>{cancelPreparation();for(const timer of polls.values())clearTimeout(timer)});
  read(document);for(const intent of journals.values())if(validIntent(intent,intent.messageId))life.timeout(()=>submit(intent,true),0);
 });

@@ -3,7 +3,7 @@ window.OieRuntime.register('stars', life => {
   const body=document.body,engine=body.dataset.engineId;
   const labels=document.querySelector('#oie-star-copy')?.dataset || {};
   const csrf=document.querySelector('meta[name="oie-csrf"]')?.content || '';
-  const states=new Map(),busy=new Set();
+  const states=new Map(),busy=new Set(),historyChanges=new WeakMap();
   const memoryKey='star-journals:'+engine;if(!window.OieRuntime.memory.has(memoryKey))window.OieRuntime.memory.set(memoryKey,new Map());const journals=window.OieRuntime.memory.get(memoryKey);
   let generation=0,denied=false,viewerMessage='';body.dataset.starGeneration='0';
   function uuid(){const b=crypto.getRandomValues(new Uint8Array(16));let t=BigInt(Date.now());for(let i=5;i>=0;i--){b[i]=Number(t&255n);t>>=8n}b[6]=(b[6]&15)|112;b[8]=(b[8]&63)|128;const h=[...b].map(n=>n.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}
@@ -20,14 +20,32 @@ window.OieRuntime.register('stars', life => {
   function save(value){journals.set(value.messageId,value);try{localStorage.setItem(key(value.messageId),JSON.stringify(value));}catch{denied=true;}if(denied)warning();}
   function clear(id){journals.delete(id);try{localStorage.removeItem(key(id));}catch{denied=true;warning();}}
   function announce(message){const node=document.querySelector('#oie-star-status');if(node)node.textContent=message || '';}
-  function render(){
-    for(const row of document.querySelectorAll('[data-message-id][data-message-source]')){
+  const starButtons='[data-star-message],[id^="star-message-"]';
+  const buttonMessage=button=>button.id.startsWith('star-message-')?button.id.slice(13):button.dataset.starMessage;
+  function render(rows,changed){
+    if(changed?.size){
+      const timeline=document.getElementById('message-timeline');
+      const affected=new Set(rows);
+      // A canonical alias can update a star without replacing its retained row.
+      for(const id of changed){
+        const row=timeline?.querySelector(`:scope>[data-message-id="${CSS.escape(id)}"][data-message-source]`);
+        if(row)affected.add(row);
+      }
+      rows=[...affected];
+    }
+    for(const row of rows||document.querySelectorAll('[data-message-id][data-message-source]')){
       const value=states.get(row.dataset.messageId),starred=!!value?.known&&!!value.starred;row.dataset.starred=String(starred);
       const indicator=row.querySelector('[data-message-star-indicator]');if(indicator&&!indicator.matches('button[data-star-message]'))indicator.hidden=!starred;
     }
-    for(const button of document.querySelectorAll('[data-star-message],[id^="star-message-"]')){
-      if(button.id?.startsWith('star-message-'))button.dataset.starMessage=button.id.slice(13);
-      const id=button.dataset.starMessage,shared=button.hasAttribute('data-shared-star');
+    let buttons=window.OieRuntime.queryRows(rows,starButtons);
+    if(changed?.size){
+      // A paged message can also be visible in shared content, favorites or the viewer.
+      buttons=new Set(buttons);
+      for(const button of document.querySelectorAll(starButtons))if(changed.has(buttonMessage(button)))buttons.add(button);
+    }
+    for(const button of buttons){
+      const id=buttonMessage(button),shared=button.hasAttribute('data-shared-star');
+      if(button.id.startsWith('star-message-'))button.dataset.starMessage=id;
       if(shared&&!states.has(id))states.set(id,sharedState(button));
       const current=states.get(id),pending=id&&journal(id),known=!!current?.known;
       button.hidden=!known;
@@ -48,14 +66,27 @@ window.OieRuntime.register('stars', life => {
   }
   const readTimes=new Map();
   function applySnapshot(id,state,startedAt){
-    if(startedAt<(readTimes.get(id)||0))return;
+    if(startedAt<(readTimes.get(id)||0))return false;
+    const previous=states.get(id);
     readTimes.set(id,startedAt);
     states.set(id,state);
+    return previous?.known!==state.known||previous?.starred!==state.starred||previous?.revision!==state.revision;
   }
-  function read(root,startedAt=performance.now()){
+  function read(root,startedAt=performance.now(),rows){
     const data=root.querySelector('#oie-star-data');if(!data)return;
-    if(data.dataset.known!=='true'){for(const [id,value] of states)applySnapshot(id,{...value,known:false},startedAt);return;}
-    for(const row of data.querySelectorAll('[data-star-state]'))applySnapshot(row.dataset.starSource,{known:true,starred:row.dataset.starred==='true',revision:row.dataset.revision||null},startedAt);
+    const changed=rows?new Set():undefined;
+    const scopedIds=rows&&new Set(rows.map(row=>row.dataset.messageId));
+    const apply=(id,state)=>{
+      // Existing shared and favorite buttons provide their state on mount.
+      const elsewhere=changed&&(states.has(id)||id===viewerMessage||!scopedIds.has(id));
+      if(applySnapshot(id,state,startedAt)&&elsewhere)changed.add(id);
+    };
+    if(data.dataset.known!=='true'){
+      for(const id of scopedIds||states.keys())apply(id,{...states.get(id),known:false});
+    }else{
+      for(const row of data.querySelectorAll('[data-star-state]'))apply(row.dataset.starSource,{known:true,starred:row.dataset.starred==='true',revision:row.dataset.revision||null});
+    }
+    return changed;
   }
   function sharedState(button){
     return {known:true,starred:button.dataset.sharedStar==='true',revision:button.dataset.revision||null};
@@ -94,7 +125,8 @@ window.OieRuntime.register('stars', life => {
     if(state && event.detail.starGeneration===generation){
       applySnapshot(state.menuState,{known:state.starKnown==='true',starred:state.starred==='true',revision:state.revision||null},Number(state.startedAt));
     }
-    render();
+    const rows=event.detail?.rows;
+    render(rows,rows&&historyChanges.get(rows));
   });
   function refreshStarredPage(current,fresh,scroll,heading){
     if(!current||!fresh||current.dataset.version===fresh.dataset.version)return;
@@ -159,8 +191,12 @@ window.OieRuntime.register('stars', life => {
     document.dispatchEvent(new CustomEvent('oie:starred-content',{detail:{current,fresh}}));
   }
   life.on(document,'oie:stars-refresh',event=>{
+    const {page,rows,startedAt}=event.detail;
+    if(rows){
+      if(event.detail.generation===generation)historyChanges.set(rows,read(page,startedAt,rows));
+      return;
+    }
     if(event.detail.generation!==generation){render();return;}
-    const page=event.detail.page;
     const info=document.querySelector('[data-info-stars]');
     refreshStarredPage(info,page.querySelector('#live-info-content [data-info-stars]'),
       document.getElementById('details-body'),()=>info.querySelector('[data-info-heading]'));

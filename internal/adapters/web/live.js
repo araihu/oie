@@ -12,6 +12,7 @@ window.OieRuntime.register('live', (life, route) => {
   const recoveringView = document.getElementById('oie-route')?.hasAttribute('data-engine-unavailable');
   const events = window.OieEvents, inbox = window.OieInbox;
   const csrf = document.querySelector('meta[name="oie-csrf"]')?.content || '';
+  const messageDays = new WeakMap();
   let accountRenameEpoch = 0;
   let pendingRequests = 0, refreshTimer, refreshing = false, refreshAgain = false;
   const initialList = document.getElementById('conversation-list');
@@ -30,18 +31,39 @@ window.OieRuntime.register('live', (life, route) => {
     window.OieRuntime.memory.set('avatar-cache', avatarCache);
   }
   const avatarSources = avatarCache.sources, loadedAvatarAccounts = avatarCache.accounts;
+  const avatarReadTimes = new Map(), avatarEntryReadTimes = new Map();
+  const avatarPages = new WeakSet();
   const avatarKey = (account,address) => JSON.stringify([account,address]);
-  function readAvatars(root) {
+  function readAvatars(root,startedAt) {
+    // A live response can also reach the shared-content renderer after it was applied here.
+    if(avatarPages.has(root))return false;
     const data = root.querySelector('#oie-avatar-data');
-    if (!data) return;
-    const loaded = new Set([...data.querySelectorAll('[data-avatar-loaded-account]')].map(el=>el.dataset.avatarLoadedAccount));
+    if (!data) return false;
+    avatarPages.add(root);
+    // A complete account read can remove missing entries. A partial read only supersedes its own addresses.
+    const current = readAt=>startedAt===undefined||startedAt>=(readAt??-Infinity);
+    const loaded = new Set([...data.querySelectorAll('[data-avatar-loaded-account]')].map(el=>el.dataset.avatarLoadedAccount).filter(account=>current(avatarReadTimes.get(account))));
+    let changed = [...loaded].some(account=>!loadedAvatarAccounts.has(account));
     for (const account of loaded) loadedAvatarAccounts.add(account);
-    for (const key of avatarSources.keys()) if (loaded.has(JSON.parse(key)[0])) avatarSources.delete(key);
+    const sources = new Map();
     for (const entry of data.querySelectorAll('[data-avatar-entry]')) {
       const {accountId,address,hash} = entry.dataset;
-      if (/^[0-9a-f]{64}$/.test(hash)) avatarSources.set(avatarKey(accountId,address),'/ui/avatars/'+hash);
-      else if (!hash) avatarSources.delete(avatarKey(accountId,address));
+      const key = avatarKey(accountId,address);
+      if (!current(avatarReadTimes.get(accountId))||!current(avatarEntryReadTimes.get(key))||hash&&!/^[0-9a-f]{64}$/.test(hash)) continue;
+      sources.set(key,hash?'/ui/avatars/'+hash:'');
+      if(startedAt!==undefined&&!loaded.has(accountId))avatarEntryReadTimes.set(key,startedAt);
     }
+    for (const key of avatarSources.keys()) {
+      if (loaded.has(JSON.parse(key)[0]) && !sources.has(key) && current(avatarEntryReadTimes.get(key))) sources.set(key,'');
+    }
+    for (const [key,src] of sources) {
+      if ((avatarSources.get(key)||'') === src) continue;
+      if (src) avatarSources.set(key,src);
+      else avatarSources.delete(key);
+      changed = true;
+    }
+    if(startedAt!==undefined)for(const account of loaded)avatarReadTimes.set(account,startedAt);
+    return changed;
   }
   function applyAvatars(root = document) {
     for (const scope of root.querySelectorAll('[data-avatar-account]')) {
@@ -791,7 +813,7 @@ window.OieRuntime.register('live', (life, route) => {
   life.on(document,'oie:actions-refreshed',event=>{
     const state=event.detail?.menuState;
     if(state)applyComposerActions(state,Number(state.startedAt));
-    renderReply();renderEdit();
+    if(!event.detail?.rows){renderReply();renderEdit()}
   });
   const validExcerptDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
   class ReplySourceUnavailable extends Error {}
@@ -1090,15 +1112,22 @@ window.OieRuntime.register('live', (life, route) => {
     field.value = preserveDraft ? draft : label;
     form.elements.namedItem('expectedRevisionId').value = revision;
   }
-  function localizeTimes(root=document) {
-    window.OieTime.localize(root);
+  function localizeTimes(root=document,rows) {
+    if(rows)window.OieTime.localizeRows(rows);
+    else window.OieTime.localize(root);
     const timeline=root.querySelector('#message-timeline');if(!timeline)return;
     const obsolete=new Set(timeline.querySelectorAll(':scope > .oie-day-divider'));
     const key=date=>window.OieTime.dateKey(date,'day');
-    const today=key(new Date());let previous='';
+    const today=key(new Date()),zone=window.OieTime.timeZone();let previous='';
     for(const row of timeline.querySelectorAll(':scope>[data-message-id],:scope>[data-pending-send]')){
-      const date=new Date(row.dataset.createdAt);if(Number.isNaN(date.getTime()))continue;
-      const current=key(date);if(current===previous)continue;previous=current;
+      const timestamp=row.dataset.createdAt;
+      let day=messageDays.get(row);
+      if(!day||day.timestamp!==timestamp||day.zone!==zone){
+        const date=new Date(timestamp);if(Number.isNaN(date.getTime()))continue;
+        day={timestamp,zone,date,key:key(date)};
+        messageDays.set(row,day);
+      }
+      const current=day.key;if(current===previous)continue;previous=current;
       let divider=row.previousElementSibling;
       const mounted=obsolete.delete(divider);
       if(!mounted){
@@ -1112,7 +1141,7 @@ window.OieRuntime.register('live', (life, route) => {
         divider.replaceChildren(time);
       }
       if(time.dateTime!==row.dataset.createdAt)time.dateTime=row.dataset.createdAt;
-      const label=current===today?text('today'):window.OieTime.format(date,{dateStyle:'medium'});
+      const label=current===today?text('today'):window.OieTime.format(day.date,{dateStyle:'medium'});
       if(time.textContent!==label)time.textContent=label;
       if(!mounted)row.before(divider);
     }
@@ -1802,7 +1831,7 @@ window.OieRuntime.register('live', (life, route) => {
         if(window.OieTimeline?.liveAttached)refreshAgain=true;
       }
       const contextNotice=document.querySelector('#context-notice'),newNotice=page.querySelector('#live-context-notice');if(contextNotice&&newNotice&&contextNotice.innerHTML!==newNotice.innerHTML)mutateDOM(contextNotice,newNotice.innerHTML);
-      readAvatars(page);
+      readAvatars(page,reactionStartedAt);
       const room=document.querySelector('#room-session-status'),nextRoom=page.querySelector('#live-room-session #room-session-status');
       if(room&&nextRoom){
         if(composer){
@@ -2015,7 +2044,15 @@ window.OieRuntime.register('live', (life, route) => {
     if(life.signal.aborted)return;
     scheduleRefresh();
   });
-  life.on(document,'oie:timeline-content',event=>{renderEditMarkers();readAvatars(event.detail.page);applyAvatars();localizeTimes();if(highlightedMessage)document.querySelector(`#message-timeline [data-message-id="${CSS.escape(highlightedMessage)}"]`)?.classList.add('oie-reply-highlight');});
+  life.on(document,'oie:timeline-content',event=>{
+    const {page,rows,startedAt}=event.detail;
+    if(!rows||editSession||lastEditReceipt)renderEditMarkers();
+    const avatarsChanged=page!==document&&readAvatars(page,startedAt);
+    if(!rows||avatarsChanged)applyAvatars();
+    else for(const row of rows)applyAvatars(row);
+    localizeTimes(document,rows);
+    if(highlightedMessage)document.querySelector(`#message-timeline [data-message-id="${CSS.escape(highlightedMessage)}"]`)?.classList.add('oie-reply-highlight');
+  });
   life.on(document,'oie:timeline-latest',()=>{
     clearTimeout(highlightTimer);highlightedMessage='';
     const timeline=document.getElementById('message-timeline');

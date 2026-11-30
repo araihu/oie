@@ -61,5 +61,8 @@
   copy.innerHTML=template.innerHTML.replaceAll('oie-message-placeholder',id);
   return copy.content;
  }
- window.OieRuntime={memory,messageControls,onIOSFileOpen,request,saveFile,register(name,init){modules.set(name,init);if(active){scopes.get(name)?.dispose();const life=scope();scopes.set(name,life);init(life)}},start,stop,get generation(){return generation}};
+ function queryRows(rows,selector){
+  return rows ? rows.flatMap(row=>[...row.querySelectorAll(selector)]) : document.querySelectorAll(selector);
+ }
+ window.OieRuntime={memory,queryRows,messageControls,onIOSFileOpen,request,saveFile,register(name,init){modules.set(name,init);if(active){scopes.get(name)?.dispose();const life=scope();scopes.set(name,life);init(life)}},start,stop,get generation(){return generation}};
 })();

@@ -255,8 +255,8 @@ window.OieRuntime.register('video-thumbnails', life => {
     return action.closest('[data-message-id]')?.querySelector('[data-video-item="' + CSS.escape(item) + '"]');
   }
 
-  life.on(document, 'oie:actions-refreshed', () => {
-    for (const action of document.querySelectorAll('[id^="message-thumbnail-"]')) {
+  life.on(document, 'oie:actions-refreshed', event => {
+    for (const action of window.OieRuntime.queryRows(event.detail?.rows,'[id^="message-thumbnail-"]')) {
       const card = messageCard(action);
       if (card) syncMessageAction(action, card);
     }
