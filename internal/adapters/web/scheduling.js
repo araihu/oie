@@ -3,11 +3,15 @@ window.OieRuntime.register('scheduling', life => {
   const errorToast = message => window.dispatchEvent(new CustomEvent('notify', {detail: {kind: 'toast', tone: 'danger', message}}));
   const qualityKey = 'oie.device.media-quality.v1';
   function preferredQuality() {
-    try { return localStorage.getItem(qualityKey) || 'SD'; } catch { return 'SD'; }
+    try {
+      const value = localStorage.getItem(qualityKey);
+      return value === 'HD' || value === 'OG' ? value : 'SD';
+    } catch { return 'SD'; }
   }
   const qualitySetting = document.querySelector('[data-media-default]');
   if (qualitySetting) {
     qualitySetting.value = preferredQuality();
+    qualitySetting.dispatchEvent(new Event('input', {bubbles: true}));
     life.on(qualitySetting, 'change', () => {
       try { localStorage.setItem(qualityKey, qualitySetting.value); } catch { /* Storage unavailable. */ }
     });

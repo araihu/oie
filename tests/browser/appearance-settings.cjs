@@ -92,6 +92,21 @@ const id='019a5df0-0000-7000-8000-000000000001';
    await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.addScriptTag({path:require.resolve('./fixtures/axe-core/axe.min.js')});const result=await dialog.evaluate(node=>axe.run(node,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}));assert.deepEqual(result.violations.map(v=>v.id),[]);
+   await dialog.locator('[data-settings-target=device]').click();
+   await page.locator('[data-settings-target=display]:visible').click();
+   const labels = require('../../internal/adapters/web/locales/' + locale + '.json');
+   const quality = page.getByRole('combobox', {name: labels.MediaQuality, exact: true});
+   await until(async () => (await quality.innerText()).trim() === labels.MediaSD, 'default media quality');
+   for (const [value, label] of [['HD', labels.MediaHD], ['OG', labels.MediaPreferOG], ['SD', labels.MediaSD]]) {
+    await quality.click();
+    await page.getByRole('option', {name: label, exact: true}).click();
+    await page.waitForFunction(value => localStorage.getItem('oie.device.media-quality.v1') === value, value);
+    await page.reload();
+    await until(async () => (await quality.innerText()).trim() === label, 'restore ' + value);
+    await quality.click();
+    assert.equal(await page.getByRole('option', {name: label, exact: true}).getAttribute('aria-selected'), 'true');
+    await quality.click();
+   }
    await context.close();
   }
   assert.deepEqual(errors,[]);console.log('PASS: appearance segmented radios, icons, HTMX document preservation, drawer, keyboard, cookie persistence, system theme, EN/PT, mobile/desktop and accessibility');

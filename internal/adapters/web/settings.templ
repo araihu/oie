@@ -204,12 +204,15 @@ templ compositionSettings(v view) {
 
 templ deviceDisplay(v view) {
 	<div class="oie-settings-section">
-		<label for="outgoing-media-default">{ v.Text.MediaQuality }</label>
-		<select id="outgoing-media-default" class="oie-download-select" data-media-default>
-			<option value="SD">{ v.Text.MediaSD }</option>
-			<option value="HD">{ v.Text.MediaHD }</option>
-			<option value="OG">{ v.Text.MediaPreferOG }</option>
-		</select>
+		@selectfield.Select(selectfield.Config{
+			ID: "outgoing-media-default", Name: "media-quality", Label: v.Text.MediaQuality,
+			InputAttrs: templ.Attributes{"data-media-default": ""},
+			Options: []selectfield.Option{
+				{Value: "SD", Label: v.Text.MediaSD, Selected: true},
+				{Value: "HD", Label: v.Text.MediaHD},
+				{Value: "OG", Label: v.Text.MediaPreferOG},
+			},
+		})
 		@toggle.Toggle(toggle.Config{ID: "render-markdown", Label: v.Text.RenderMarkdown, Checked: true, RootClass: "oie-device-toggle", InputAttrs: templ.Attributes{"data-render-markdown": "", "aria-describedby": "render-markdown-help"}})
 		<p id="render-markdown-help">{ v.Text.RenderMarkdownHelp }</p>
 		@toggle.Toggle(toggle.Config{ID: "auto-image-downloads", Label: v.Text.AutoImageDownloads, Checked: true, RootClass: "oie-device-toggle", InputAttrs: templ.Attributes{"data-auto-image-downloads": "", "aria-describedby": "auto-image-downloads-help"}})
