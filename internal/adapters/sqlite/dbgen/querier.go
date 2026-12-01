@@ -12,10 +12,12 @@ type Querier interface {
 	AccountUnreadTotals(ctx context.Context) ([]AccountUnreadTotalsRow, error)
 	AcknowledgeMessageSearchPending(ctx context.Context, arg AcknowledgeMessageSearchPendingParams) error
 	AcquireWriteLock(ctx context.Context) error
+	AdmitRoomBookmark(ctx context.Context, arg AdmitRoomBookmarkParams) (int64, error)
 	AdvanceDisplayedHead(ctx context.Context, arg AdvanceDisplayedHeadParams) (int64, error)
 	AdvanceDownloadGeneration(ctx context.Context, deviceID string) error
 	AdvanceMessageSearchIndex(ctx context.Context, arg AdvanceMessageSearchIndexParams) (int64, error)
 	ArchivedReactionNeighbors(ctx context.Context, arg ArchivedReactionNeighborsParams) (ArchivedReactionNeighborsRow, error)
+	AwaitRoomBookmarkJoin(ctx context.Context, arg AwaitRoomBookmarkJoinParams) error
 	BackupHasRoomPasswords(ctx context.Context) (int64, error)
 	BumpAccountArchiveRetentionRevision(ctx context.Context, accountID string) error
 	BumpArchiveRetentionRevision(ctx context.Context) error
@@ -27,6 +29,8 @@ type Querier interface {
 	ClearMessageSearchPending(ctx context.Context) error
 	ClearPeerRetentionCheckpoints(ctx context.Context, arg ClearPeerRetentionCheckpointsParams) error
 	ClearRoomReactionVisibility(ctx context.Context, arg ClearRoomReactionVisibilityParams) error
+	CompleteRoomBookmark(ctx context.Context, arg CompleteRoomBookmarkParams) error
+	ConfirmRoomBookmark(ctx context.Context, arg ConfirmRoomBookmarkParams) error
 	ConversationUnreadSummary(ctx context.Context, conversationID string) (ConversationUnreadSummaryRow, error)
 	CopyLegacyImageDownloads(ctx context.Context, deviceID string) ([]CopyLegacyImageDownloadsRow, error)
 	CorrectionNeighbors(ctx context.Context, arg CorrectionNeighborsParams) ([]CorrectionNeighborsRow, error)
@@ -72,6 +76,7 @@ type Querier interface {
 	FindReplyTargets(ctx context.Context, arg FindReplyTargetsParams) ([]FindReplyTargetsRow, error)
 	FindVerifiedRoomOccurrence(ctx context.Context, arg FindVerifiedRoomOccurrenceParams) ([]string, error)
 	FinishImageDownloads(ctx context.Context, arg FinishImageDownloadsParams) error
+	FinishRoomBookmarkJoin(ctx context.Context, arg FinishRoomBookmarkJoinParams) error
 	FirstContentRevisionSource(ctx context.Context, id string) (string, error)
 	FirstUnreadMessage(ctx context.Context, conversationID string) (string, error)
 	GetAccount(ctx context.Context, id string) (string, error)
@@ -245,6 +250,7 @@ type Querier interface {
 	PendingMessageReactionCommands(ctx context.Context, nextAttemptAt string) ([]MessageReactionCommand, error)
 	PendingMessages(ctx context.Context, nextAttemptAt string) ([]Message, error)
 	PendingMessagesByAttachments(ctx context.Context, arg PendingMessagesByAttachmentsParams) ([]PendingMessagesByAttachmentsRow, error)
+	PendingRoomBookmarks(ctx context.Context) ([]PendingRoomBookmarksRow, error)
 	PreserveResumedRevision(ctx context.Context, messageID string) error
 	PreviewJobs(ctx context.Context, arg PreviewJobsParams) ([]MessagePreview, error)
 	PutAccountCommunicationPreferences(ctx context.Context, arg PutAccountCommunicationPreferencesParams) error
@@ -272,6 +278,7 @@ type Querier interface {
 	PutRoomIntent(ctx context.Context, arg PutRoomIntentParams) error
 	PutSharedContent(ctx context.Context, arg PutSharedContentParams) error
 	QueueDownloadGarbage(ctx context.Context, arg QueueDownloadGarbageParams) error
+	QueueRoomBookmarkLeave(ctx context.Context, arg QueueRoomBookmarkLeaveParams) error
 	ReactionActorProfile(ctx context.Context, arg ReactionActorProfileParams) (ReactionActorProfileRow, error)
 	// Start from references or commands so each lookup reads only matching observations.
 	ReactionObservationsForTargets(ctx context.Context, arg ReactionObservationsForTargetsParams) ([]ReactionObservationsForTargetsRow, error)

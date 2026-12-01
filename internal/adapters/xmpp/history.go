@@ -319,19 +319,26 @@ func (m *Manager) readHistoryIQ(ctx context.Context, e *entry, s *mx.Session, sc
 	return readArchiveIQ(ctx, e, s, scope, kind, payload)
 }
 
+var errIQUnsupported = errors.New("IQ service unsupported")
+var errIQServiceUnavailable = errors.New("IQ service unavailable")
+
 type archiveIQRejected struct{ cause error }
 
 func (e archiveIQRejected) Error() string { return e.cause.Error() }
 func (e archiveIQRejected) Unwrap() error { return e.cause }
 
 func readArchiveIQ(ctx context.Context, e *entry, s *mx.Session, scope string, kind stanza.IQType, payload string) (string, error) {
+	return exchangeArchiveIQ(ctx, e, s, scope, kind, xml.NewDecoder(strings.NewReader(payload)), encodeArchiveReply)
+}
+
+func exchangeArchiveIQ(ctx context.Context, e *entry, s *mx.Session, scope string, kind stanza.IQType, payload xml.TokenReader, encode func(xml.TokenReader) (string, error)) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	to, err := jid.Parse(scope)
 	if err != nil {
 		return "", err
 	}
-	response, err := s.SendIQ(ctx, stanza.IQ{To: to, Type: kind}.Wrap(xml.NewDecoder(strings.NewReader(payload))))
+	response, err := s.SendIQ(ctx, stanza.IQ{To: to, Type: kind}.Wrap(payload))
 	if err != nil {
 		return "", err
 	}
@@ -340,32 +347,19 @@ func readArchiveIQ(ctx context.Context, e *entry, s *mx.Session, scope string, k
 		stanza.IQ
 		Inner string `xml:",innerxml"`
 		Error struct {
-			NotFound     *struct{} `xml:"urn:ietf:params:xml:ns:xmpp-stanzas item-not-found"`
-			Forbidden    *struct{} `xml:"urn:ietf:params:xml:ns:xmpp-stanzas forbidden"`
-			Unauthorized *struct{} `xml:"urn:ietf:params:xml:ns:xmpp-stanzas not-authorized"`
+			Type                  string    `xml:"type,attr"`
+			ServiceUnavailable    *struct{} `xml:"urn:ietf:params:xml:ns:xmpp-stanzas service-unavailable"`
+			FeatureNotImplemented *struct{} `xml:"urn:ietf:params:xml:ns:xmpp-stanzas feature-not-implemented"`
+			NotFound              *struct{} `xml:"urn:ietf:params:xml:ns:xmpp-stanzas item-not-found"`
+			Forbidden             *struct{} `xml:"urn:ietf:params:xml:ns:xmpp-stanzas forbidden"`
+			Unauthorized          *struct{} `xml:"urn:ietf:params:xml:ns:xmpp-stanzas not-authorized"`
 		} `xml:"error"`
 	}
-	// NewTokenDecoder cannot preserve innerxml from an external TokenReader.
-	// Re-encode the bounded response before extracting its namespace-aware payload.
-	var raw strings.Builder
-	encoder := xml.NewEncoder(&raw)
-	bounded := &boundedTokens{reader: response, remaining: 2 << 20}
-	for {
-		token, readErr := bounded.Token()
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			return "", readErr
-		}
-		if err = encoder.EncodeToken(token); err != nil {
-			return "", err
-		}
-	}
-	if err = encoder.Flush(); err != nil {
+	data, err := encode(&boundedTokens{reader: response, remaining: 2 << 20})
+	if err != nil {
 		return "", err
 	}
-	if err = xml.Unmarshal([]byte(raw.String()), &result); err != nil {
+	if err = xml.Unmarshal([]byte(data), &result); err != nil {
 		return "", err
 	}
 	if !archiveSender(result.From, scope, e.account.Address) {
@@ -378,6 +372,12 @@ func readArchiveIQ(ctx context.Context, e *entry, s *mx.Session, scope string, k
 		if result.Error.NotFound != nil {
 			return "", archiveIQRejected{errArchiveCursor}
 		}
+		if result.Error.Type != "wait" && result.Error.FeatureNotImplemented != nil {
+			return "", archiveIQRejected{errors.Join(errArchive, errIQUnsupported)}
+		}
+		if result.Error.Type != "wait" && result.Error.ServiceUnavailable != nil {
+			return "", archiveIQRejected{errors.Join(errArchive, errIQServiceUnavailable)}
+		}
 		return "", archiveIQRejected{errArchive}
 	}
 	if result.Type != stanza.ResultIQ {
@@ -385,6 +385,29 @@ func readArchiveIQ(ctx context.Context, e *entry, s *mx.Session, scope string, k
 	}
 	return result.Inner, nil
 }
+func encodeArchiveReply(reader xml.TokenReader) (string, error) {
+	// NewTokenDecoder cannot preserve innerxml from an external TokenReader.
+	// Re-encode the bounded response before extracting its namespace-aware payload.
+	var raw strings.Builder
+	encoder := xml.NewEncoder(&raw)
+	for {
+		token, readErr := reader.Token()
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return "", readErr
+		}
+		if err := encoder.EncodeToken(token); err != nil {
+			return "", err
+		}
+	}
+	if err := encoder.Flush(); err != nil {
+		return "", err
+	}
+	return raw.String(), nil
+}
+
 func (m *Manager) supportsArchive(ctx context.Context, e *entry, s *mx.Session, scope string) (bool, error) {
 	info, err := m.queryInfo(ctx, e, s, scope)
 	kind := "room"
@@ -415,21 +438,38 @@ type savedRoom struct {
 }
 
 func (m *Manager) savedRooms(ctx context.Context, e *entry, s *mx.Session) ([]savedRoom, error) {
-	payload, err := m.readHistoryIQ(ctx, e, s, e.account.Address, stanza.GetIQ, `<pubsub xmlns="http://jabber.org/protocol/pubsub"><items node="urn:xmpp:bookmarks:1"/></pubsub>`)
-	rooms := []savedRoom{}
+	return discoverSavedRooms(m.bookmarkReader(ctx, e, s, nil))
+}
+
+func discoverSavedRooms(read func(string) (string, error)) ([]savedRoom, error) {
+	payload, err := read(modernItems + `/></pubsub>`)
 	if err == nil {
-		if parsed, parseErr := parseModernSavedRooms(payload); parseErr == nil {
-			return parsed, nil
+		rooms, err := parseModernSavedRooms(payload)
+		if err != nil {
+			return nil, err
 		}
+		return rooms, nil
 	}
-	payload, err = m.readHistoryIQ(ctx, e, s, e.account.Address, stanza.GetIQ, `<query xmlns="jabber:iq:private"><storage xmlns="storage:bookmarks"/></query>`)
-	if err != nil {
-		if errors.Is(err, errArchive) || errors.Is(err, errArchiveCursor) {
-			return rooms, nil
-		}
+	if !errors.Is(err, errArchiveCursor) && !errors.Is(err, errIQUnsupported) {
 		return nil, err
 	}
-	return parseLegacySavedRooms(payload)
+	// Preserve private XML priority on duplicate addresses. recoverHistory
+	// accepts the first canonical address and restores other PEP-only rooms.
+	var rooms []savedRoom
+	var partial error
+	for _, query := range []string{legacyPrivateQuery, legacyPEPQuery} {
+		payload, err = read(query)
+		if errors.Is(err, errArchiveCursor) || errors.Is(err, errIQUnsupported) {
+			continue
+		}
+		if err == nil {
+			var found []savedRoom
+			found, err = parseLegacySavedRooms(payload, query)
+			rooms = append(rooms, found...)
+		}
+		partial = errors.Join(partial, err)
+	}
+	return rooms, partial
 }
 
 func parseModernSavedRooms(payload string) ([]savedRoom, error) {
@@ -456,28 +496,6 @@ func parseModernSavedRooms(payload string) ([]savedRoom, error) {
 	rooms := []savedRoom{}
 	for _, item := range modern.Pubsub.Items.Item {
 		rooms = append(rooms, savedRoom{Address: item.ID, Title: item.Conference.Name, AutoJoin: bookmarkAutoJoin(item.Conference.AutoJoin)})
-	}
-	return rooms, nil
-}
-
-func parseLegacySavedRooms(payload string) ([]savedRoom, error) {
-	var legacy struct {
-		Query struct {
-			Storage struct {
-				Room []struct {
-					JID      string `xml:"jid,attr"`
-					Name     string `xml:"name,attr"`
-					AutoJoin string `xml:"autojoin,attr"`
-				} `xml:"storage:bookmarks conference"`
-			} `xml:"storage:bookmarks storage"`
-		} `xml:"jabber:iq:private query"`
-	}
-	if err := xml.Unmarshal([]byte("<root>"+payload+"</root>"), &legacy); err != nil {
-		return nil, err
-	}
-	rooms := []savedRoom{}
-	for _, room := range legacy.Query.Storage.Room {
-		rooms = append(rooms, savedRoom{Address: room.JID, Title: room.Name, AutoJoin: bookmarkAutoJoin(room.AutoJoin)})
 	}
 	return rooms, nil
 }

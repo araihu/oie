@@ -58,6 +58,9 @@ func stopRemovedRoom(ctx context.Context, q *dbgen.Queries, c domain.Conversatio
 	if err := putRoomIntent(ctx, q, intent); err != nil {
 		return err
 	}
+	if err := queueRoomBookmark(ctx, q, intent); err != nil {
+		return err
+	}
 	if err := q.ClearRoomReactionVisibility(ctx, dbgen.ClearRoomReactionVisibilityParams{AccountID: string(c.AccountID), Address: c.Address}); err != nil {
 		return err
 	}

@@ -682,6 +682,19 @@ type RoomBanNickname struct {
 	Nickname       string
 }
 
+type RoomBookmarkJoinRequest struct {
+	ConversationID string
+	RevisionID     string
+}
+
+type RoomBookmarkUpdate struct {
+	ConversationID   string
+	RevisionID       string
+	Autojoin         int64
+	Nickname         string
+	PositiveInFlight int64
+}
+
 type RoomIntent struct {
 	ConversationID         string
 	AccountID              string

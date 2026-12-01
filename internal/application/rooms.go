@@ -34,6 +34,7 @@ type RoomProtocolHost interface {
 	RoomSessionChanged(context.Context, domain.RoomSession) error
 }
 type RoomIntentMutation struct {
+	ImportedBookmark                                   bool
 	Password                                           string
 	Operation                                          Operation
 	Fingerprint                                        string
@@ -151,19 +152,19 @@ func resolveRoomSession(c domain.Conversation, result, observed domain.RoomSessi
 	return result, nil
 }
 func (e *Engine) JoinRoom(ctx context.Context, key, id domain.ID, nickname string, expected domain.ID) (RoomIntentResult, error) {
-	return e.setRoomIntent(ctx, key, id, nickname, expected, "", "", true)
+	return e.setRoomIntent(ctx, key, id, nickname, expected, "", "", true, false)
 }
 func (e *Engine) JoinRoomInvitation(ctx context.Context, key, id domain.ID, nickname string, expected, conversationRevision domain.ID, password ...string) (RoomIntentResult, error) {
 	var secret string
 	if len(password) > 0 {
 		secret = password[0]
 	}
-	return e.setRoomIntent(ctx, key, id, nickname, expected, conversationRevision, secret, true)
+	return e.setRoomIntent(ctx, key, id, nickname, expected, conversationRevision, secret, true, false)
 }
 func (e *Engine) LeaveRoom(ctx context.Context, key, id, expected domain.ID) (RoomIntentResult, error) {
-	return e.setRoomIntent(ctx, key, id, "", expected, "", "", false)
+	return e.setRoomIntent(ctx, key, id, "", expected, "", "", false, false)
 }
-func (e *Engine) setRoomIntent(ctx context.Context, key, id domain.ID, nickname string, expected, conversationRevision domain.ID, password string, active bool) (RoomIntentResult, error) {
+func (e *Engine) setRoomIntent(ctx context.Context, key, id domain.ID, nickname string, expected, conversationRevision domain.ID, password string, active, importedBookmark bool) (RoomIntentResult, error) {
 	if !validID(key) || !validID(id) || (expected != "" && !validID(expected)) || (conversationRevision != "" && !validID(conversationRevision)) {
 		return RoomIntentResult{}, ErrInvalid
 	}
@@ -223,7 +224,7 @@ func (e *Engine) setRoomIntent(ctx context.Context, key, id domain.ID, nickname 
 		return RoomIntentResult{}, err
 	}
 	now := e.now().UTC()
-	result, err := repo.SetRoomIntent(ctx, RoomIntentMutation{Password: password, Operation: Operation{ID: key, ResourceID: id, Kind: kind, CreatedAt: now}, Fingerprint: fp, Session: domain.RoomSession{AccountID: c.AccountID, ConversationID: id, IntentID: intentID, IntentRevisionID: rev, Active: active, Nickname: nickname, State: "not_joined", UpdatedAt: now}, ExpectedRevisionID: expected, ExpectedConversationRevisionID: conversationRevision})
+	result, err := repo.SetRoomIntent(ctx, RoomIntentMutation{ImportedBookmark: importedBookmark, Password: password, Operation: Operation{ID: key, ResourceID: id, Kind: kind, CreatedAt: now}, Fingerprint: fp, Session: domain.RoomSession{AccountID: c.AccountID, ConversationID: id, IntentID: intentID, IntentRevisionID: rev, Active: active, Nickname: nickname, State: "not_joined", UpdatedAt: now}, ExpectedRevisionID: expected, ExpectedConversationRevisionID: conversationRevision})
 	if err != nil {
 		var conflict RoomStateConflict
 		if errors.As(err, &conflict) {

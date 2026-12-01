@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/araihu/oie/internal/domain"
 )
@@ -69,7 +70,7 @@ func (e *Engine) RestoreRoomBookmark(ctx context.Context, bookmark RoomBookmark)
 	if err != nil {
 		return err
 	}
-	_, err = e.JoinRoom(ctx, key, c.ID, bookmark.Nickname, "")
+	_, err = e.setRoomIntent(ctx, key, c.ID, bookmark.Nickname, "", "", "", true, true)
 	// An explicit command may win between the read and the first-intent CAS.
 	// Never retry that race against the newer local decision.
 	var conflict RoomStateConflict
@@ -77,4 +78,67 @@ func (e *Engine) RestoreRoomBookmark(ctx context.Context, bookmark RoomBookmark)
 		return nil
 	}
 	return err
+}
+
+type roomBookmarkUpdates interface {
+	PendingRoomBookmarks(context.Context) ([]domain.RoomSession, error)
+	AdmitRoomBookmark(context.Context, domain.ID, domain.ID) (bool, error)
+	CompleteRoomBookmark(context.Context, domain.ID, domain.ID) error
+}
+type roomBookmarkPublisher interface {
+	SetRoomBookmarkAutojoin(context.Context, domain.Account, domain.Conversation, domain.RoomSession, func(context.Context) (bool, error)) error
+}
+
+// Publish serially so that a newer decision for a room is always sent last.
+// The durable update survives disconnects, unsupported providers and restarts.
+func (e *Engine) runRoomBookmarks(ctx context.Context, repo roomBookmarkUpdates, publisher roomBookmarkPublisher) error {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	retry := map[domain.ID]time.Time{}
+	for {
+		updates, err := repo.PendingRoomBookmarks(ctx)
+		if err != nil {
+			return err
+		}
+		next := make(map[domain.ID]time.Time, len(updates))
+		for _, intent := range updates {
+			rev := intent.IntentRevisionID
+			if until := retry[rev]; e.now().Before(until) {
+				next[rev] = until
+				continue
+			}
+			a, err := e.Account(ctx, intent.AccountID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			if err != nil {
+				continue
+			}
+			c, err := e.Conversation(ctx, intent.ConversationID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			if err != nil {
+				continue
+			}
+			call, cancel := context.WithTimeout(ctx, 20*time.Second)
+			err = publisher.SetRoomBookmarkAutojoin(call, a, c, intent, func(ctx context.Context) (bool, error) {
+				return repo.AdmitRoomBookmark(ctx, c.ID, rev)
+			})
+			cancel()
+			if err != nil {
+				next[rev] = e.now().Add(time.Minute)
+				continue
+			}
+			if err := repo.CompleteRoomBookmark(ctx, c.ID, rev); err != nil {
+				return err
+			}
+		}
+		retry = next
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
 }

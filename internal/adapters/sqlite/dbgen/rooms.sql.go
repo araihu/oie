@@ -9,6 +9,90 @@ import (
 	"context"
 )
 
+const admitRoomBookmark = `-- name: AdmitRoomBookmark :execrows
+UPDATE room_bookmark_updates SET positive_in_flight=CASE WHEN autojoin=1 THEN 1 ELSE positive_in_flight END
+WHERE room_bookmark_updates.conversation_id=?1 AND room_bookmark_updates.revision_id=?2 AND
+ (autojoin=0 OR EXISTS(SELECT 1 FROM room_intents i WHERE i.conversation_id=room_bookmark_updates.conversation_id
+ AND i.revision_id=room_bookmark_updates.revision_id AND i.active=1))
+`
+
+type AdmitRoomBookmarkParams struct {
+	ConversationID string
+	RevisionID     string
+}
+
+func (q *Queries) AdmitRoomBookmark(ctx context.Context, arg AdmitRoomBookmarkParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, admitRoomBookmark, arg.ConversationID, arg.RevisionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const awaitRoomBookmarkJoin = `-- name: AwaitRoomBookmarkJoin :exec
+INSERT INTO room_bookmark_join_requests(conversation_id,revision_id) VALUES (?,?)
+ON CONFLICT(conversation_id) DO UPDATE SET revision_id=excluded.revision_id
+`
+
+type AwaitRoomBookmarkJoinParams struct {
+	ConversationID string
+	RevisionID     string
+}
+
+func (q *Queries) AwaitRoomBookmarkJoin(ctx context.Context, arg AwaitRoomBookmarkJoinParams) error {
+	_, err := q.db.ExecContext(ctx, awaitRoomBookmarkJoin, arg.ConversationID, arg.RevisionID)
+	return err
+}
+
+const completeRoomBookmark = `-- name: CompleteRoomBookmark :exec
+DELETE FROM room_bookmark_updates
+WHERE room_bookmark_updates.conversation_id=?1 AND room_bookmark_updates.revision_id=?2
+AND (autojoin=0 OR EXISTS(SELECT 1 FROM room_intents i WHERE i.conversation_id=room_bookmark_updates.conversation_id
+ AND i.revision_id=room_bookmark_updates.revision_id AND i.active=1))
+`
+
+type CompleteRoomBookmarkParams struct {
+	ConversationID string
+	RevisionID     string
+}
+
+func (q *Queries) CompleteRoomBookmark(ctx context.Context, arg CompleteRoomBookmarkParams) error {
+	_, err := q.db.ExecContext(ctx, completeRoomBookmark, arg.ConversationID, arg.RevisionID)
+	return err
+}
+
+const confirmRoomBookmark = `-- name: ConfirmRoomBookmark :exec
+INSERT INTO room_bookmark_updates(conversation_id,revision_id,autojoin,nickname)
+SELECT w.conversation_id,w.revision_id,1,?1
+FROM room_bookmark_join_requests w WHERE w.conversation_id=?2 AND w.revision_id=?3
+ON CONFLICT(conversation_id) DO UPDATE SET revision_id=excluded.revision_id,autojoin=1,nickname=excluded.nickname
+`
+
+type ConfirmRoomBookmarkParams struct {
+	Nickname       string
+	ConversationID string
+	RevisionID     string
+}
+
+func (q *Queries) ConfirmRoomBookmark(ctx context.Context, arg ConfirmRoomBookmarkParams) error {
+	_, err := q.db.ExecContext(ctx, confirmRoomBookmark, arg.Nickname, arg.ConversationID, arg.RevisionID)
+	return err
+}
+
+const finishRoomBookmarkJoin = `-- name: FinishRoomBookmarkJoin :exec
+DELETE FROM room_bookmark_join_requests WHERE conversation_id=? AND revision_id=?
+`
+
+type FinishRoomBookmarkJoinParams struct {
+	ConversationID string
+	RevisionID     string
+}
+
+func (q *Queries) FinishRoomBookmarkJoin(ctx context.Context, arg FinishRoomBookmarkJoinParams) error {
+	_, err := q.db.ExecContext(ctx, finishRoomBookmarkJoin, arg.ConversationID, arg.RevisionID)
+	return err
+}
+
 const getRoomIntent = `-- name: GetRoomIntent :one
 SELECT conversation_id, account_id, id, revision_id, nickname, active, last_error_code, observation_fingerprint, updated_at, creation_name FROM room_intents WHERE conversation_id=?
 `
@@ -69,6 +153,49 @@ func (q *Queries) ListRoomIntents(ctx context.Context) ([]RoomIntent, error) {
 	return items, nil
 }
 
+const pendingRoomBookmarks = `-- name: PendingRoomBookmarks :many
+SELECT i.account_id,u.conversation_id,u.revision_id,u.autojoin,u.nickname
+FROM room_bookmark_updates u JOIN room_intents i ON i.conversation_id=u.conversation_id
+WHERE u.autojoin=0 OR u.revision_id=i.revision_id ORDER BY i.conversation_id
+`
+
+type PendingRoomBookmarksRow struct {
+	AccountID      string
+	ConversationID string
+	RevisionID     string
+	Autojoin       int64
+	Nickname       string
+}
+
+func (q *Queries) PendingRoomBookmarks(ctx context.Context) ([]PendingRoomBookmarksRow, error) {
+	rows, err := q.db.QueryContext(ctx, pendingRoomBookmarks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PendingRoomBookmarksRow{}
+	for rows.Next() {
+		var i PendingRoomBookmarksRow
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.ConversationID,
+			&i.RevisionID,
+			&i.Autojoin,
+			&i.Nickname,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putRoomIntent = `-- name: PutRoomIntent :exec
 INSERT INTO room_intents(conversation_id,account_id,id,revision_id,nickname,active,last_error_code,updated_at,creation_name)
 VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET observation_fingerprint='',revision_id=excluded.revision_id,nickname=excluded.nickname,active=excluded.active,last_error_code=excluded.last_error_code,updated_at=excluded.updated_at,creation_name=excluded.creation_name
@@ -98,6 +225,21 @@ func (q *Queries) PutRoomIntent(ctx context.Context, arg PutRoomIntentParams) er
 		arg.UpdatedAt,
 		arg.CreationName,
 	)
+	return err
+}
+
+const queueRoomBookmarkLeave = `-- name: QueueRoomBookmarkLeave :exec
+INSERT INTO room_bookmark_updates(conversation_id,revision_id,autojoin,nickname) VALUES (?,?,0,'')
+ON CONFLICT(conversation_id) DO UPDATE SET revision_id=excluded.revision_id,autojoin=0,nickname=''
+`
+
+type QueueRoomBookmarkLeaveParams struct {
+	ConversationID string
+	RevisionID     string
+}
+
+func (q *Queries) QueueRoomBookmarkLeave(ctx context.Context, arg QueueRoomBookmarkLeaveParams) error {
+	_, err := q.db.ExecContext(ctx, queueRoomBookmarkLeave, arg.ConversationID, arg.RevisionID)
 	return err
 }
 

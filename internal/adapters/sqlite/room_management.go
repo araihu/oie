@@ -90,6 +90,9 @@ func finishRoomDestruction(ctx context.Context, q *dbgen.Queries, op application
 	case err != nil:
 		return err
 	}
+	if err := queueRoomBookmark(ctx, q, intent); err != nil {
+		return err
+	}
 	current, err := readConversation(ctx, q, op.ResourceID)
 	if err != nil {
 		return err

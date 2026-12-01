@@ -229,7 +229,7 @@
   "RoomInvalidService": "Esse domínio não hospeda grupos XMPP. Confira o endereço do grupo.",
   "RoomCreationUnavailable": "Não foi possível verificar o endereço do grupo. Confira a conexão e tente de novo.",
   "RemoveFromChats": "Remover das conversas",
-  "RoomRemoveWarning": "O Oiê vai sair do grupo e removê-lo das listas de conversas. O grupo e o histórico salvo serão mantidos.",
+  "RoomRemoveWarning": "O Oiê vai sair do grupo e removê-lo das suas conversas. Se o grupo estiver nos favoritos, o Oiê vai pedir ao servidor XMPP que desative a entrada automática para esta conta. O grupo e seu histórico serão mantidos.",
   "DirectRemoveWarning": "O histórico salvo será mantido. A conversa volta à lista quando você a abrir novamente ou receber uma nova mensagem.",
   "RemoveFromChatsUnavailable": "Não foi possível remover a conversa. Tente de novo.",
   "RemoveFromChatsConflict": "A conversa mudou. Feche e abra a confirmação para tentar de novo.",
