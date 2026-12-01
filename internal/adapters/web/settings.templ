@@ -298,9 +298,12 @@ templ notificationSettings(v view) {
 			</div>
 		}
 		@toggle.Toggle(toggle.Config{ID: "notification-sound", Label: v.Text.NotificationSound, Checked: true, Disabled: true, RootClass: "oie-device-toggle", InputAttrs: templ.Attributes{"data-notification-sound": "", "aria-describedby": "notification-status"}})
-		<div class="oie-notification-tone">
+		<div class="oie-notification-tone" role="group" aria-labelledby="notification-tone-label">
+			@button.Button(button.WithType("button"), button.WithSize(button.SizeSmall), button.WithTone(button.ToneAlternate), button.Disabled(), button.WithAttrs(templ.Attributes{"data-notification-preview": "", "aria-label": v.Text.NotificationPreview, "title": v.Text.NotificationPreview, "aria-describedby": "notification-status"})) {
+				@glyph(heroicons.Icon16SolidPlay)
+			}
 			<div class="oie-notification-tone-label">
-				<span>{ v.Text.NotificationTone }</span>
+				<span id="notification-tone-label">{ v.Text.NotificationTone }</span>
 				<div class="oie-notification-tone-current">
 					<strong data-notification-tone-name>Oiê</strong>
 					@button.Button(button.WithType("button"), button.WithAppearance(button.AppearancePlain), button.WithRootClass("oie-icon-button"), button.WithAttrs(templ.Attributes{"data-notification-tone-reset": "", "aria-label": v.Text.NotificationToneReset, "title": v.Text.NotificationToneReset, "hidden": true})) {
@@ -308,9 +311,6 @@ templ notificationSettings(v view) {
 					}
 				</div>
 			</div>
-			@button.Button(button.WithType("button"), button.WithSize(button.SizeSmall), button.WithTone(button.ToneAlternate), button.Disabled(), button.WithAttrs(templ.Attributes{"data-notification-preview": "", "aria-label": v.Text.NotificationPreview, "title": v.Text.NotificationPreview, "aria-describedby": "notification-status"})) {
-				@glyph(heroicons.Icon16SolidPlay)
-			}
 			<div class="oie-notification-tone-actions">
 				<input type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.opus,.flac" data-notification-tone-file hidden/>
 				@button.Button(button.WithType("button"), button.WithAppearance(button.AppearancePlain), button.Disabled(), button.WithAttrs(templ.Attributes{"data-notification-tone-choose": ""})) {

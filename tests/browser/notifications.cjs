@@ -27,7 +27,7 @@ function fixtureTone(seconds) {
   buffer.write('data', 36);
   buffer.writeUInt32LE(samples * 2, 40);
   for (let i = 0; i < samples; i++) buffer.writeInt16LE(Math.round(12000 * Math.sin(i * Math.PI / 30)), 44 + i * 2);
-  return {name: 'Meu toque.wav', mimeType: 'audio/wav', buffer};
+  return {name: 'Meu toque personalizado para mensagens e conversas em grupo.wav', mimeType: 'audio/wav', buffer};
 }
 
 async function until(test, label) {
@@ -641,6 +641,9 @@ async function run() {
     const [filenameBox, resetBox] = await Promise.all([tone.boundingBox(), resetTone.boundingBox()]);
     assert(resetBox.x >= filenameBox.x + filenameBox.width, 'reset sits to the right of the filename');
     assert(Math.abs(resetBox.y + resetBox.height / 2 - filenameBox.y - filenameBox.height / 2) <= 1, 'reset is centered on the filename');
+    const [playBox, chooseBox] = await Promise.all([tonePreview.boundingBox(), chooseTone.boundingBox()]);
+    assert(playBox.x + playBox.width <= filenameBox.x && resetBox.x + resetBox.width <= chooseBox.x, 'tone name fits between preview and file chooser');
+    assert(Math.abs(playBox.y + playBox.height / 2 - chooseBox.y - chooseBox.height / 2) <= 1, 'tone actions share a row');
     await until(async () => (await toneStatus.textContent()).includes('os primeiros 2 segundos'), 'trimmed tone feedback');
     await tonePreview.press('Space');
     await until(() => tonePage.evaluate(() => window.tonePreviews.length === 1), 'custom tone previewed');
