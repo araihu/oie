@@ -984,8 +984,11 @@ html:not(.dark) #favorites-results .oie-bubble { --color-surface-alt: var(--oie-
 }
 
 [data-account-contact-list]{margin-block-start:.75rem}
-.oie-contact-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-width:0;padding-block:.25rem}
+.oie-contact-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0;padding:6px 4px}
 .oie-contact-row>span{min-width:0;overflow-wrap:anywhere}
+.oie-contact-row+.oie-contact-row{border-block-start:1px solid var(--oie-border)}
+.oie-contact-row .oie-profile-identity strong{font-size:14px}
+.oie-contact-row .oie-contact-remove{inline-size:44px;block-size:44px;color:var(--oie-muted)}
 .oie-contact-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.25rem}
 
 .oie-typing-notice{display:inline-block;margin:.25rem .75rem;padding:.125rem .5rem;border-radius:.5rem;background:var(--oie-panel);font-size:.75rem;color:var(--oie-text)}
