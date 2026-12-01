@@ -2,6 +2,7 @@ package xmpp
 
 import (
 	"context"
+	"encoding/xml"
 	"fmt"
 	"strings"
 	"testing"
@@ -92,5 +93,30 @@ func TestPublishRoomBookmarkPreservesPrivateConference(t *testing.T) {
 	}
 	if got, err := bookmarkPayload("", address, "A&B", true); err != nil || !strings.Contains(got, "<nick>A&amp;B</nick>") {
 		t.Fatalf("new bookmark: %q %v", got, err)
+	}
+}
+
+func TestBookmarkIQExtensionHasOneNamespaceDeclaration(t *testing.T) {
+	input := `<added-by xmlns="urn:fixture" xmlns:vendor="https://example.test/vendor" vendor:origin="fixture" name="mobile"/>`
+	dec := xml.NewDecoder(strings.NewReader(input))
+	token, err := dec.Token()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := token.(xml.StartElement)
+	start.Attr = iqNamespaceAttrs(start)
+	var result strings.Builder
+	enc := xml.NewEncoder(&result)
+	if err := enc.EncodeToken(start); err != nil {
+		t.Fatal(err)
+	}
+	if err := enc.EncodeToken(start.End()); err != nil {
+		t.Fatal(err)
+	}
+	if err := enc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(result.String(), `xmlns="urn:fixture"`) != 1 || strings.Count(result.String(), `xmlns:vendor="https://example.test/vendor"`) != 1 || !strings.Contains(result.String(), `vendor:origin="fixture"`) {
+		t.Fatal(result.String())
 	}
 }

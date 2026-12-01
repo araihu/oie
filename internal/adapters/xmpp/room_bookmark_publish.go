@@ -76,16 +76,8 @@ func bookmarkPayload(response, address, nickname string, active bool) (string, e
 			return "", nil
 		}
 	}
-	conf.Attrs = slices.DeleteFunc(conf.Attrs, func(a xml.Attr) bool {
-		return a.Name == (xml.Name{Local: "autojoin"}) || a.Name == (xml.Name{Local: "xmlns"})
-	})
-	// encoding/xml expands namespace declaration attributes when decoding.
-	// Keep original prefix bindings for extension content embedded as raw XML.
-	for i, attr := range conf.Attrs {
-		if attr.Name.Space == "xmlns" {
-			conf.Attrs[i].Name = xml.Name{Local: "xmlns:" + attr.Name.Local}
-		}
-	}
+	conf.Attrs = iqNamespaceAttrs(xml.StartElement{Name: xml.Name{Space: bookmarkNode, Local: "conference"}, Attr: conf.Attrs})
+	conf.Attrs = slices.DeleteFunc(conf.Attrs, func(a xml.Attr) bool { return a.Name == (xml.Name{Local: "autojoin"}) })
 	conf.Attrs = append(conf.Attrs, xml.Attr{Name: xml.Name{Local: "autojoin"}, Value: strconv.FormatBool(active)})
 	data, err := xml.Marshal(conf)
 	if err != nil {

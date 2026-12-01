@@ -358,6 +358,10 @@ func readArchiveIQ(ctx context.Context, e *entry, s *mx.Session, scope string, k
 		if readErr != nil {
 			return "", readErr
 		}
+		if start, ok := token.(xml.StartElement); ok {
+			start.Attr = iqNamespaceAttrs(start)
+			token = start
+		}
 		if err = encoder.EncodeToken(token); err != nil {
 			return "", err
 		}
@@ -385,6 +389,36 @@ func readArchiveIQ(ctx context.Context, e *entry, s *mx.Session, scope string, k
 	}
 	return result.Inner, nil
 }
+
+// The decoder returns expanded names as well as the source's namespace
+// declarations. encoding/xml emits a default declaration for an expanded
+// element itself. Preserve prefix bindings for raw extension content.
+func iqNamespaceAttrs(start xml.StartElement) []xml.Attr {
+	var prefixes map[string]string
+	for _, attr := range start.Attr {
+		if attr.Name.Space == "xmlns" {
+			if prefixes == nil {
+				prefixes = make(map[string]string)
+			}
+			prefixes[attr.Value] = attr.Name.Local
+		}
+	}
+	attrs := make([]xml.Attr, 0, len(start.Attr))
+	for _, attr := range start.Attr {
+		switch {
+		case attr.Name == (xml.Name{Local: "xmlns"}) && start.Name.Space != "":
+			continue
+		case attr.Name.Space == "xmlns":
+			attr.Name = xml.Name{Local: "xmlns:" + attr.Name.Local}
+		case attr.Name.Space != "" && prefixes[attr.Name.Space] != "":
+			// The binding is already included on this element.
+			attr.Name = xml.Name{Local: prefixes[attr.Name.Space] + ":" + attr.Name.Local}
+		}
+		attrs = append(attrs, attr)
+	}
+	return attrs
+}
+
 func (m *Manager) supportsArchive(ctx context.Context, e *entry, s *mx.Session, scope string) (bool, error) {
 	info, err := m.queryInfo(ctx, e, s, scope)
 	kind := "room"
