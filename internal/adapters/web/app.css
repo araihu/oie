@@ -722,7 +722,8 @@ html[data-message-markdown=false] .oie-rendered-message{display:none}
 .oie-settings-entry > .oie-icon:last-child{width:16px;height:16px;margin-inline-start:auto}
 .oie-settings-subpage{padding:12px 20px}
 .oie-about{display:grid;gap:24px;padding:12px 24px 28px;color:var(--oie-text)}
-.oie-about-brand{display:flex;justify-content:center;padding-block:10px}
+.oie-about-brand{display:grid;justify-items:center;gap:8px;padding-block:10px}
+.oie-about-version{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;color:var(--oie-muted);font-size:13px}
 .oie-about-brand .oie-brand-logo{height:52px;max-width:none}
 .oie-about h3{margin:0 0 8px;font-size:14px;font-weight:650}
 .oie-about section{font-size:14px;line-height:1.55}

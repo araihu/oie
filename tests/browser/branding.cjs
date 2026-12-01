@@ -40,6 +40,16 @@ const {spawn}=require('node:child_process'),{once}=require('node:events'),{chrom
    assert.equal(await logo.count(),1);
    assert((await logo.getAttribute('src')).includes('logo-'+mode+'.svg'));
    assert(await logo.evaluate(img=>img.naturalWidth>0&&img.naturalHeight>0));
+   const build = JSON.parse(log.split('\n').find(line => line.includes('"event":"starting"'))).build;
+   const identity = about.locator('.oie-about-version');
+   if (/^[a-f0-9]{40}$/.test(build)) {
+    assert.equal(await identity.locator('[title]').getAttribute('title'), build);
+    assert((await identity.innerText()).includes(build.slice(0, 12)));
+   } else if (build === 'development') {
+    assert.equal(await identity.innerText(), lang === 'en' ? 'Development build' : 'Versão de desenvolvimento');
+   } else {
+    assert((await identity.innerText()).includes((lang === 'en' ? 'Version ' : 'Versão ') + build));
+   }
    const license=about.getByRole('link',{name:'GNU GPLv3',exact:true});
    const licenseURL=new URL(await license.getAttribute('href'),address);
    assert.equal(licenseURL.origin,address);

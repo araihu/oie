@@ -67,6 +67,7 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           load: true
+          build-args: OIE_RELEASE_REVISION=${{ github.sha }}
           tags: oie:check
       - name: Verify the web interface, engine and persistent volume
         run: sh scripts/smoke-image.sh oie:check
@@ -120,6 +121,7 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: OIE_RELEASE_REVISION=${{ github.sha }}
           tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=oie-publish
