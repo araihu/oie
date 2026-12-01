@@ -11,8 +11,7 @@ exists. The existing worker sends room presence and waits for confirmed
 self-presence. Repeated imports reuse the intent; an optimistic revision check
 prevents an import racing with a manual command from replacing that decision.
 
-Existing SQLC queries and the room-intent transaction are reused. No schema,
-HTTP operation or generated file changes are required. The default nickname
+The default nickname
 follows the existing 100-character limit. A nickname conflict remains an error;
 the client does not silently invent a different nickname.
 
@@ -32,6 +31,19 @@ application and SQLite tests rather than a forced live account reconnect.
 Native `make check`, focused adapter/HTTP/SQLite race tests, and Dagger
 `make ci-check` pass in the managed autojoin worktree. No full live-account
 reconnect or full browser/XMPP pipeline was forced for this increment.
+
+## Publishing a room choice
+
+After an explicit join, accepted invitation or room creation, confirmed entry
+makes a private XEP-0402 autojoin bookmark eligible for publication. Leaving
+or removing a room from Chats turns off autojoin on its existing bookmark.
+The engine publishes individual items on servers that advertise publish-options.
+It keeps existing bookmark names, nicknames, passwords and extensions. New
+bookmarks can include the chosen nickname. Oiê does not upload a room password.
+
+The choice is queued with its room intent in SQLite. A newer revision supersedes
+older work and failed updates retry. Importing a bookmark never queues a write.
+Upgrading a profile does not publish earlier room joins.
 
 ## Integration verification
 

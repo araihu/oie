@@ -42,3 +42,29 @@ func writeRoomTitle(ctx context.Context, q *dbgen.Queries, current domain.Conver
 	next.TitleFromRoomProfile = fromProfile
 	return writeConversationDecision(ctx, q, current, next, revision, at)
 }
+
+func queueRoomBookmark(ctx context.Context, q *dbgen.Queries, intent domain.RoomSession) error {
+	return q.QueueRoomBookmark(ctx, dbgen.QueueRoomBookmarkParams{
+		ConversationID: string(intent.ConversationID), RevisionID: string(intent.IntentRevisionID), Ready: number(!intent.Active),
+	})
+}
+
+func (s *Store) PendingRoomBookmarks(ctx context.Context) ([]domain.RoomSession, error) {
+	rows, err := s.read.PendingRoomBookmarks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	updates := make([]domain.RoomSession, 0, len(rows))
+	for _, row := range rows {
+		intent, err := decodeRoomIntent(row)
+		if err != nil {
+			return nil, err
+		}
+		updates = append(updates, intent)
+	}
+	return updates, nil
+}
+
+func (s *Store) CompleteRoomBookmark(ctx context.Context, id, revision domain.ID) error {
+	return s.queries.CompleteRoomBookmark(ctx, dbgen.CompleteRoomBookmarkParams{ConversationID: string(id), RevisionID: string(revision)})
+}

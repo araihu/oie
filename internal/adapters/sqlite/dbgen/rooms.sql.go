@@ -9,6 +9,34 @@ import (
 	"context"
 )
 
+const completeRoomBookmark = `-- name: CompleteRoomBookmark :exec
+DELETE FROM room_bookmark_updates WHERE conversation_id=? AND revision_id=?
+`
+
+type CompleteRoomBookmarkParams struct {
+	ConversationID string
+	RevisionID     string
+}
+
+func (q *Queries) CompleteRoomBookmark(ctx context.Context, arg CompleteRoomBookmarkParams) error {
+	_, err := q.db.ExecContext(ctx, completeRoomBookmark, arg.ConversationID, arg.RevisionID)
+	return err
+}
+
+const confirmRoomBookmark = `-- name: ConfirmRoomBookmark :exec
+UPDATE room_bookmark_updates SET ready=1 WHERE conversation_id=? AND revision_id=? AND ready=0
+`
+
+type ConfirmRoomBookmarkParams struct {
+	ConversationID string
+	RevisionID     string
+}
+
+func (q *Queries) ConfirmRoomBookmark(ctx context.Context, arg ConfirmRoomBookmarkParams) error {
+	_, err := q.db.ExecContext(ctx, confirmRoomBookmark, arg.ConversationID, arg.RevisionID)
+	return err
+}
+
 const getRoomIntent = `-- name: GetRoomIntent :one
 SELECT conversation_id, account_id, id, revision_id, nickname, active, last_error_code, observation_fingerprint, updated_at, creation_name FROM room_intents WHERE conversation_id=?
 `
@@ -37,6 +65,46 @@ SELECT conversation_id, account_id, id, revision_id, nickname, active, last_erro
 
 func (q *Queries) ListRoomIntents(ctx context.Context) ([]RoomIntent, error) {
 	rows, err := q.db.QueryContext(ctx, listRoomIntents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RoomIntent{}
+	for rows.Next() {
+		var i RoomIntent
+		if err := rows.Scan(
+			&i.ConversationID,
+			&i.AccountID,
+			&i.ID,
+			&i.RevisionID,
+			&i.Nickname,
+			&i.Active,
+			&i.LastErrorCode,
+			&i.ObservationFingerprint,
+			&i.UpdatedAt,
+			&i.CreationName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingRoomBookmarks = `-- name: PendingRoomBookmarks :many
+SELECT i.conversation_id, i.account_id, i.id, i.revision_id, i.nickname, i.active, i.last_error_code, i.observation_fingerprint, i.updated_at, i.creation_name FROM room_bookmark_updates u JOIN room_intents i
+ON i.conversation_id=u.conversation_id AND i.revision_id=u.revision_id
+WHERE u.ready=1 ORDER BY i.conversation_id
+`
+
+func (q *Queries) PendingRoomBookmarks(ctx context.Context) ([]RoomIntent, error) {
+	rows, err := q.db.QueryContext(ctx, pendingRoomBookmarks)
 	if err != nil {
 		return nil, err
 	}
@@ -98,6 +166,23 @@ func (q *Queries) PutRoomIntent(ctx context.Context, arg PutRoomIntentParams) er
 		arg.UpdatedAt,
 		arg.CreationName,
 	)
+	return err
+}
+
+const queueRoomBookmark = `-- name: QueueRoomBookmark :exec
+INSERT INTO room_bookmark_updates(conversation_id,revision_id,ready)
+VALUES (?,?,?) ON CONFLICT(conversation_id) DO UPDATE
+SET revision_id=excluded.revision_id,ready=excluded.ready
+`
+
+type QueueRoomBookmarkParams struct {
+	ConversationID string
+	RevisionID     string
+	Ready          int64
+}
+
+func (q *Queries) QueueRoomBookmark(ctx context.Context, arg QueueRoomBookmarkParams) error {
+	_, err := q.db.ExecContext(ctx, queueRoomBookmark, arg.ConversationID, arg.RevisionID, arg.Ready)
 	return err
 }
 

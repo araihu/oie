@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"testing"
@@ -64,6 +65,9 @@ func TestBookmarkAutojoinPreservesLocalChoicesAndRestarts(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	stop()
+	if updates, err := store.PendingRoomBookmarks(t.Context()); err != nil || len(updates) != 0 {
+		t.Fatalf("import echoed a server bookmark: %+v %v", updates, err)
+	}
 	if !joined {
 		t.Fatal("autojoin intent did not drive a protocol join with account username")
 	}
@@ -118,4 +122,100 @@ func TestBookmarkAutojoinDoesNotReplaceNicknameOrRevokedIntent(t *testing.T) {
 			t.Fatalf("bookmark replaced explicit choice/revocation: %+v %+v %v", before, after, err)
 		}
 	}
+}
+
+func TestRoomBookmarkUpdatesFollowExplicitConfirmedEntry(t *testing.T) {
+	p := &roomHTTPProtocol{protocolStub: &protocolStub{connected: true}, rooms: map[domain.ID]domain.RoomSession{}}
+	e, store, _ := newMessagingEngine(t, t.TempDir(), p)
+	c := openTestConversation(t, e, "alice@localhost")
+	result, err := e.OpenRoom(t.Context(), id(), c.AccountID, "room@rooms.localhost", "Alice", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := result.Conversation
+	intent, err := store.RoomIntent(t.Context(), room.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := func(want ...domain.ID) {
+		t.Helper()
+		rows, err := store.PendingRoomBookmarks(t.Context())
+		if err != nil || len(rows) != len(want) {
+			t.Fatalf("pending updates: %+v, %v", rows, err)
+		}
+		for i, rev := range want {
+			if rows[i].IntentRevisionID != rev {
+				t.Fatalf("wrong pending revision: %+v", rows[i])
+			}
+		}
+	}
+	pending()
+	intent.State = "joined"
+	if err := e.RoomSessionChanged(t.Context(), intent); err != nil {
+		t.Fatal(err)
+	}
+	pending(intent.IntentRevisionID)
+	left, err := e.LeaveRoom(t.Context(), id(), room.ID, intent.IntentRevisionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.RoomSessionChanged(t.Context(), intent); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CompleteRoomBookmark(t.Context(), room.ID, intent.IntentRevisionID); err != nil {
+		t.Fatal(err)
+	}
+	pending(left.Session.IntentRevisionID)
+	if err := store.CompleteRoomBookmark(t.Context(), room.ID, left.Session.IntentRevisionID); err != nil {
+		t.Fatal(err)
+	}
+	pending()
+}
+
+type recordingBookmarkProtocol struct {
+	*roomHTTPProtocol
+	published chan domain.RoomSession
+}
+
+func (p *recordingBookmarkProtocol) SetRoomBookmarkAutojoin(ctx context.Context, account domain.Account, room domain.Conversation, intent domain.RoomSession) error {
+	if account.ID != intent.AccountID || room.ID != intent.ConversationID {
+		return application.ErrInvalid
+	}
+	select {
+	case p.published <- intent:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestRoomBookmarkWorkerPublishesJoinAndLeave(t *testing.T) {
+	p := &recordingBookmarkProtocol{roomHTTPProtocol: &roomHTTPProtocol{protocolStub: &protocolStub{connected: true}, rooms: map[domain.ID]domain.RoomSession{}}, published: make(chan domain.RoomSession, 2)}
+	e, _, _ := newMessagingEngine(t, t.TempDir(), p)
+	p.host = e
+	c := openTestConversation(t, e, "alice@localhost")
+	room, err := e.OpenRoom(t.Context(), id(), c.AccountID, "room@rooms.localhost", "Alice", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := runWorker(t, e)
+	defer stop()
+	await := func(active bool) domain.RoomSession {
+		t.Helper()
+		select {
+		case s := <-p.published:
+			if s.ConversationID != room.Conversation.ID || s.Active != active {
+				t.Fatalf("wrong bookmark update: %+v", s)
+			}
+			return s
+		case <-time.After(15 * time.Second):
+			t.Fatal("bookmark worker did not publish")
+			return domain.RoomSession{}
+		}
+	}
+	joined := await(true)
+	if _, err := e.LeaveRoom(t.Context(), id(), room.Conversation.ID, joined.IntentRevisionID); err != nil {
+		t.Fatal(err)
+	}
+	await(false)
 }

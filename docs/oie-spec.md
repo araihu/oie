@@ -310,7 +310,7 @@ Rejoin previously active rooms after reconnecting unless the user explicitly lef
 intent using the account username as nickname. Existing manual nickname choices,
 explicit leaves and access revocation take precedence over imported bookmarks.
 The server must still confirm this client's room presence; another client's
-participation does not establish it. See [bookmark autojoin](bookmark-autojoin.md).
+participation does not establish it. On compatible XMPP servers, confirmed explicit entry saves a private autojoin bookmark. Leaving or removing the room from Chats turns off autojoin on its existing bookmark. See [bookmark autojoin](bookmark-autojoin.md).
 
 **IMPLEMENTATION SCOPE:** verify the destination service and room address before
 saving a creation request. The server's configuration reply confirms creation.

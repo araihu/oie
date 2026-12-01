@@ -27,6 +27,8 @@ type Querier interface {
 	ClearMessageSearchPending(ctx context.Context) error
 	ClearPeerRetentionCheckpoints(ctx context.Context, arg ClearPeerRetentionCheckpointsParams) error
 	ClearRoomReactionVisibility(ctx context.Context, arg ClearRoomReactionVisibilityParams) error
+	CompleteRoomBookmark(ctx context.Context, arg CompleteRoomBookmarkParams) error
+	ConfirmRoomBookmark(ctx context.Context, arg ConfirmRoomBookmarkParams) error
 	ConversationUnreadSummary(ctx context.Context, conversationID string) (ConversationUnreadSummaryRow, error)
 	CopyLegacyImageDownloads(ctx context.Context, deviceID string) ([]CopyLegacyImageDownloadsRow, error)
 	CorrectionNeighbors(ctx context.Context, arg CorrectionNeighborsParams) ([]CorrectionNeighborsRow, error)
@@ -245,6 +247,7 @@ type Querier interface {
 	PendingMessageReactionCommands(ctx context.Context, nextAttemptAt string) ([]MessageReactionCommand, error)
 	PendingMessages(ctx context.Context, nextAttemptAt string) ([]Message, error)
 	PendingMessagesByAttachments(ctx context.Context, arg PendingMessagesByAttachmentsParams) ([]PendingMessagesByAttachmentsRow, error)
+	PendingRoomBookmarks(ctx context.Context) ([]RoomIntent, error)
 	PreserveResumedRevision(ctx context.Context, messageID string) error
 	PreviewJobs(ctx context.Context, arg PreviewJobsParams) ([]MessagePreview, error)
 	PutAccountCommunicationPreferences(ctx context.Context, arg PutAccountCommunicationPreferencesParams) error
@@ -272,6 +275,7 @@ type Querier interface {
 	PutRoomIntent(ctx context.Context, arg PutRoomIntentParams) error
 	PutSharedContent(ctx context.Context, arg PutSharedContentParams) error
 	QueueDownloadGarbage(ctx context.Context, arg QueueDownloadGarbageParams) error
+	QueueRoomBookmark(ctx context.Context, arg QueueRoomBookmarkParams) error
 	ReactionActorProfile(ctx context.Context, arg ReactionActorProfileParams) (ReactionActorProfileRow, error)
 	// Start from references or commands so each lookup reads only matching observations.
 	ReactionObservationsForTargets(ctx context.Context, arg ReactionObservationsForTargetsParams) ([]ReactionObservationsForTargetsRow, error)

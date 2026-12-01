@@ -61,3 +61,36 @@ func TestBookmarkJoinNicknameUsesOwnAccountUser(t *testing.T) {
 		t.Fatal("default nickname exceeds existing room nickname limit")
 	}
 }
+
+func TestPublishRoomBookmarkPreservesPrivateConference(t *testing.T) {
+	const address = "room@rooms.test"
+	wrap := func(c string) string {
+		return `<pubsub xmlns="http://jabber.org/protocol/pubsub"><items node="urn:xmpp:bookmarks:1"><item id="` + address + `">` + c + `</item></items></pubsub>`
+	}
+	current := wrap(`<conference xmlns="urn:xmpp:bookmarks:1" name="A &amp; B" xmlns:vendor="urn:vendor"><nick>Existing</nick><password>secret</password><extensions><state xmlns="urn:fixture" mode="keep"/><vendor:retained/></extensions></conference>`)
+	payload, err := bookmarkPayload(current, address, "Other", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{`id="room@rooms.test"`, `autojoin="true"`, `name="A &amp; B"`, `<nick>Existing</nick>`, `<password>secret</password>`, `xmlns="urn:fixture"`, `mode="keep"`, `xmlns:vendor="urn:vendor"`, `<vendor:retained/>`, `pubsub#access_model`, `<value>whitelist</value>`, `pubsub#persist_items`, `pubsub#max_items`} {
+		if !strings.Contains(payload, v) {
+			t.Fatalf("missing %q in %s", v, payload)
+		}
+	}
+	existing := strings.Replace(current, `name="A &amp; B"`, `autojoin="1"`, 1)
+	if got, err := bookmarkPayload(existing, address, "Other", true); err != nil || got != "" {
+		t.Fatalf("unchanged bookmark: %q %v", got, err)
+	}
+	if got, err := bookmarkPayload(existing, address, "", false); err != nil || !strings.Contains(got, `autojoin="false"`) {
+		t.Fatalf("leave: %q %v", got, err)
+	}
+	if got, err := bookmarkPayload("", address, "", false); err != nil || got != "" {
+		t.Fatalf("missing bookmark on leave: %q %v", got, err)
+	}
+	if _, err := bookmarkPayload(current, "other@rooms.test", "", true); err == nil {
+		t.Fatal("accepted another room's item")
+	}
+	if got, err := bookmarkPayload("", address, "A&B", true); err != nil || !strings.Contains(got, "<nick>A&amp;B</nick>") {
+		t.Fatalf("new bookmark: %q %v", got, err)
+	}
+}

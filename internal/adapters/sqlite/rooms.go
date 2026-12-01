@@ -115,6 +115,11 @@ func (s *Store) SetRoomIntent(ctx context.Context, in application.RoomIntentMuta
 	if err = putRoomIntent(ctx, q, in.Session); err != nil {
 		return application.RoomIntentResult{}, err
 	}
+	if !in.ImportedBookmark {
+		if err := queueRoomBookmark(ctx, q, in.Session); err != nil {
+			return application.RoomIntentResult{}, err
+		}
+	}
 	if in.Password != "" {
 		if err := q.UpsertRoomInvitationCredential(ctx, dbgen.UpsertRoomInvitationCredentialParams{ConversationID: string(c.ID), Password: in.Password}); err != nil {
 			return application.RoomIntentResult{}, err
@@ -196,6 +201,11 @@ func (s *Store) RecordRoomSession(ctx context.Context, state domain.RoomSession,
 	}
 	if current.RevisionID != string(state.IntentRevisionID) || current.AccountID != string(state.AccountID) {
 		return nil
+	}
+	if state.State == "joined" && current.Active == 1 {
+		if err := q.ConfirmRoomBookmark(ctx, dbgen.ConfirmRoomBookmarkParams{ConversationID: current.ConversationID, RevisionID: current.RevisionID}); err != nil {
+			return err
+		}
 	}
 	if revision != "" && state.State == "joined" && current.Active == 1 {
 		row, err := q.GetConversation(ctx, string(state.ConversationID))
@@ -281,6 +291,9 @@ func openRoomIntent(ctx context.Context, q *dbgen.Queries, id domain.ID, intent 
 		return err
 	}
 	if err := putRoomIntent(ctx, q, intent); err != nil {
+		return err
+	}
+	if err := queueRoomBookmark(ctx, q, intent); err != nil {
 		return err
 	}
 	_, err = change(ctx, q, "conversation.room_session_changed", intent, intent.UpdatedAt)

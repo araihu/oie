@@ -647,7 +647,7 @@ func (e *Engine) processPreview(ctx context.Context, r PreviewRepository, p doma
 func (e *Engine) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	done := make(chan error, 7)
+	done := make(chan error, 8)
 	workers := 2
 	if protocol, ok := e.protocols.(DisplayedMarkerProtocol); ok {
 		if _, ok := e.repo.(displayedMarkerRepository); ok {
@@ -663,6 +663,12 @@ func (e *Engine) Run(ctx context.Context) error {
 		if _, ok := e.protocols.(RoomProtocol); ok {
 			workers++
 			go func() { done <- e.runRooms(ctx) }()
+		}
+	}
+	if repo, ok := e.repo.(roomBookmarkUpdates); ok {
+		if publisher, ok := e.protocols.(roomBookmarkPublisher); ok {
+			workers++
+			go func() { done <- e.runRoomBookmarks(ctx, repo, publisher) }()
 		}
 	}
 	go func() { done <- e.runOutbox(ctx) }()
