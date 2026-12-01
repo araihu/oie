@@ -1,8 +1,10 @@
 package web
 
 import (
+	"fmt"
 	"github.com/araihu/goshtoso/components/drawer"
 	"github.com/araihu/goshtoso/components/link"
+	"github.com/araihu/oie/internal/diagnostics"
 )
 
 templ about(v view) {
@@ -11,6 +13,18 @@ templ about(v view) {
 			@drawerReturn(v.Text.BackToSettings, templ.Attributes{"data-return-parent": "settings"})
 			<div class="oie-about-brand">
 				@brand(v)
+				{{ build := diagnostics.CurrentBuild() }}
+				<p class="oie-about-version">
+					if build.Version != "" {
+						<span>{ fmt.Sprintf(v.Text.AboutVersion, build.Version) }</span>
+					}
+					if build.Revision != "" {
+						<span title={ build.Revision }>{ fmt.Sprintf(v.Text.AboutBuild, build.Revision[:12]) }</span>
+					}
+					if build.Version == "" && build.Revision == "" {
+						{ v.Text.AboutDevelopmentBuild }
+					}
+				</p>
 			</div>
 			<section aria-labelledby="about-license">
 				<h3 id="about-license">{ v.Text.License }</h3>

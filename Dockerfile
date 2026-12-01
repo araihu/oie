@@ -18,7 +18,7 @@ ENV GOOS=$TARGETOS GOARCH=$TARGETARCH
 ARG OIE_RELEASE_VERSION
 ARG OIE_RELEASE_REVISION
 RUN go build -mod=readonly -tags=server -trimpath -buildvcs=false \
-  -ldflags "-s -w -X github.com/araihu/oie/internal/diagnostics.buildVersion=${OIE_RELEASE_VERSION:-$OIE_RELEASE_REVISION}" \
+  -ldflags "-s -w -X github.com/araihu/oie/internal/diagnostics.buildVersion=${OIE_RELEASE_VERSION} -X github.com/araihu/oie/internal/diagnostics.buildRevision=${OIE_RELEASE_REVISION}" \
   -o /out/oie ./cmd/oie
 ARG OIE_SOURCE_URL
 ARG OIE_SOURCE_SHA256

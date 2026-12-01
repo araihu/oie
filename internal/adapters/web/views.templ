@@ -923,7 +923,7 @@ if state:=connectionState(v,id);state=="connected"||state=="connecting"||state==
 @form.Form(form.Config{ID:"disconnect-"+id,Action:"/ui/accounts/disconnect",Method:"post",RootAttrs:templ.Attributes{"data-oie-action":"disconnect","data-disconnect-account":""}}){
 @mutationFields(v,"disconnect-"+id,newOperationKey())
 <input type="hidden" name="accountId" value={id}/>
-@button.Button(button.WithType("submit"),button.WithAppearance(button.AppearancePlain),button.WithRootClass("oie-profile-disconnect")){ {v.Text.Disconnect} }
+@button.Button(button.WithType("submit"),button.WithTone(button.ToneAlternate)){ {v.Text.Disconnect} }
 }
 }
 }

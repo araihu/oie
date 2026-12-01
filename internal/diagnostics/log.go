@@ -86,23 +86,49 @@ func (m Mode) valid() bool { return m == Desktop || m == Local || m == Hosted ||
 
 // buildVersion can be set by the release build. Source builds can use the
 // revision Go embeds. Never emit arbitrary build metadata.
-var buildVersion string
+var buildVersion, buildRevision string
 var versionPattern = regexp.MustCompile(`^v[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}(-rc\.[0-9]{1,5})?$`)
 var revisionPattern = regexp.MustCompile(`^[a-f0-9]{40}$`)
 
-func version() string {
-	if versionPattern.MatchString(buildVersion) || revisionPattern.MatchString(buildVersion) {
-		return buildVersion
-	}
+// BuildInfo identifies the running executable. Either field may be absent.
+type BuildInfo struct {
+	Version  string
+	Revision string
+}
+
+var runningBuild = readBuild()
+
+func CurrentBuild() BuildInfo { return runningBuild }
+
+func readBuild() BuildInfo {
+	var build BuildInfo
 	if info, ok := debug.ReadBuildInfo(); ok {
 		if versionPattern.MatchString(info.Main.Version) {
-			return info.Main.Version
+			build.Version = info.Main.Version
 		}
 		for _, setting := range info.Settings {
 			if setting.Key == "vcs.revision" && revisionPattern.MatchString(setting.Value) {
-				return setting.Value
+				build.Revision = setting.Value
 			}
 		}
+	}
+	if versionPattern.MatchString(buildVersion) {
+		build.Version = buildVersion
+	} else if revisionPattern.MatchString(buildVersion) {
+		build.Revision = buildVersion
+	}
+	if revisionPattern.MatchString(buildRevision) {
+		build.Revision = buildRevision
+	}
+	return build
+}
+
+func (b BuildInfo) logID() string {
+	if b.Version != "" {
+		return b.Version
+	}
+	if b.Revision != "" {
+		return b.Revision
 	}
 	return "development"
 }
@@ -142,7 +168,7 @@ func New(dir string, output io.Writer, mode Mode, debug bool) *Logger {
 	if !mode.valid() {
 		mode = Local
 	}
-	return &Logger{dir: dir, output: output, mode: mode, debug: debug, build: version(), now: time.Now, recent: make(map[Event]frequency)}
+	return &Logger{dir: dir, output: output, mode: mode, debug: debug, build: CurrentBuild().logID(), now: time.Now, recent: make(map[Event]frequency)}
 }
 
 // Record only accepts known events and numeric observation fields. In

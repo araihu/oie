@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/araihu/goshtoso/components/avatar"
 	"github.com/araihu/goshtoso/components/button"
 	"github.com/araihu/goshtoso/components/emptystate"
 	"github.com/araihu/goshtoso/components/form"
@@ -54,6 +55,7 @@ templ accountContactList(v view, account string) {
 			<ul class="oie-account-list">
 				for _, address := range v.ContactRequests.Items {
 					<li class="oie-contact-row">
+						@contactAvatar(v,account,address,address)
 						<span title={address}>{address}</span>
 						<div class="oie-contact-actions">
 							@contactAction(v,account,address,"accept",v.Text.ContactAccept)
@@ -72,9 +74,10 @@ templ accountContactList(v view, account string) {
 			<ul class="oie-account-list">
 				for _, c := range v.Contacts.Items {
 					<li class="oie-contact-row">
-						<span class="oie-profile-identity"><strong>{c.DisplayName}</strong>
+						@contactAvatar(v,account,c.Address,c.DisplayName)
+						<span class="oie-profile-identity"><strong title={c.DisplayName}>{c.DisplayName}</strong>
 							if c.DisplayName != c.Address {
-								<small>{c.Address}</small>
+								<small title={c.Address}>{c.Address}</small>
 							}
 							if c.Presence != nil {
 								<small>{v.presenceLabel(string(c.Presence.State))}</small>
@@ -93,6 +96,12 @@ templ accountContactList(v view, account string) {
 	</section>
 }
 
+templ contactAvatar(v view, account, address, name string) {
+	<div aria-hidden="true">
+		@profileAvatar(v,account,address,avatar.Config{Name:name,Initials:initials(name),Size:avatar.SizeSM,Border:true,BorderColor:senderAvatarBorder(address,"",name)})
+	</div>
+}
+
 templ contactFields(v view, account, action string) {
 	@mutationFieldsAt(v,"contact-action","",v.contactsHref(account,v.ContactCursor))
 	<input type="hidden" name="lang" value={v.Locale}/>
@@ -104,6 +113,10 @@ templ contactAction(v view, account, address, action, label string) {
 	<form method="post" action="/ui/accounts/contacts">
 		@contactFields(v,account,action)
 		<input type="hidden" name="address" value={address}/>
-		@button.Button(button.WithType("submit"),button.WithAppearance(button.AppearancePlain),button.WithAttrs(templ.Attributes{"aria-label":label+" "+address})) { {label} }
+		if action == "remove" {
+			@button.Button(button.WithType("submit"),button.WithAppearance(button.AppearancePlain),button.WithRootClass("oie-icon-button oie-contact-remove"),button.WithAttrs(templ.Attributes{"aria-label":label+" "+address,"title":label+" "+address})) { @glyph(heroicons.Icon16SolidTrash) }
+		} else {
+			@button.Button(button.WithType("submit"),button.WithAppearance(button.AppearancePlain),button.WithAttrs(templ.Attributes{"aria-label":label+" "+address})) { {label} }
+		}
 	</form>
 }

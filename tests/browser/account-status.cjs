@@ -100,6 +100,13 @@ function image(){
    const detail=page.locator('.oie-account-detail'),detailStatus=detail.locator(`[data-account-status="${bob}"]`),connect=detail.locator('[data-connect-account]');await detail.waitFor({state:'visible'});
    assert.equal(await connect.count(),0);assert.equal(await detail.locator('input[name=password],input[name=endpoint]').count(),0);assert.equal(await detail.locator('[id^=connection-status-]').count(),0);assert(await detail.locator('[data-disconnect-account]').isVisible());await placement(bob,detailStatus);
    const footer=detail.locator('footer'),disconnect=footer.locator('[data-disconnect-account] button[type=submit]');
+   const labelInsets = await disconnect.evaluate(button => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const label = range.getBoundingClientRect(), target = button.getBoundingClientRect();
+    return {left: label.left - target.left, right: target.right - label.right};
+   });
+   assert(Math.abs(labelInsets.left - labelInsets.right) <= 1, 'Disconnect label is centered');
    await resizeVisibleViewport(page,{width:config.width,height:245});
    const layout=await footer.evaluate(node=>{
     const body=node.closest('#accounts-body'),content=body.querySelector('#account-detail-scroll');
