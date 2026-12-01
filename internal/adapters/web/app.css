@@ -218,7 +218,6 @@ html:not(.dark) .oie-message-body{--color-surface-alt:var(--oie-raised)}
   .oie-appearance-option{min-height:44px;justify-content:flex-start}
 }
 .oie-settings-section p,.oie-settings>.oie-settings-note{font-size:13px;line-height:1.6;color:var(--oie-muted)}
-.oie-notification-settings{border-block-start:1px solid var(--oie-border);margin-block-start:20px;padding-block-start:10px}
 :is(.oie-device-downloads,.oie-engine-retention,.oie-notification-settings)>h2{display:flex;align-items:center;gap:8px}
 :is(.oie-device-downloads,.oie-engine-retention,.oie-notification-settings)>h2 .oie-icon{width:16px;height:16px}
 .oie-info-retention{padding:16px 12px 24px}
@@ -887,7 +886,7 @@ html:not(.dark) #favorites-results .oie-bubble { --color-surface-alt: var(--oie-
 #chat-info-content:has(>.oie-info-participants-loading){position:relative}
 .oie-info-participants-loading{position:absolute;inset:0;z-index:2;background:var(--oie-panel);padding-top:72px;pointer-events:none}
 
-.oie-notification-settings{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-block:20px}
+.oie-notification-settings{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-block-end:20px}
 .oie-notification-tone{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px}
 .oie-notification-tone-label{display:grid;gap:3px;font-size:14px}
 .oie-notification-tone-current{display:flex;align-items:center;gap:4px;min-block-size:34px;min-inline-size:0}
