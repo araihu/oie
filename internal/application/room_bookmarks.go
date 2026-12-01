@@ -82,10 +82,11 @@ func (e *Engine) RestoreRoomBookmark(ctx context.Context, bookmark RoomBookmark)
 
 type roomBookmarkUpdates interface {
 	PendingRoomBookmarks(context.Context) ([]domain.RoomSession, error)
+	AdmitRoomBookmark(context.Context, domain.ID, domain.ID) (bool, error)
 	CompleteRoomBookmark(context.Context, domain.ID, domain.ID) error
 }
 type roomBookmarkPublisher interface {
-	SetRoomBookmarkAutojoin(context.Context, domain.Account, domain.Conversation, domain.RoomSession) error
+	SetRoomBookmarkAutojoin(context.Context, domain.Account, domain.Conversation, domain.RoomSession, func(context.Context) (bool, error)) error
 }
 
 // Publish serially so that a newer decision for a room is always sent last.
@@ -121,7 +122,9 @@ func (e *Engine) runRoomBookmarks(ctx context.Context, repo roomBookmarkUpdates,
 				continue
 			}
 			call, cancel := context.WithTimeout(ctx, 20*time.Second)
-			err = publisher.SetRoomBookmarkAutojoin(call, a, c, intent)
+			err = publisher.SetRoomBookmarkAutojoin(call, a, c, intent, func(ctx context.Context) (bool, error) {
+				return repo.AdmitRoomBookmark(ctx, c.ID, rev)
+			})
 			cancel()
 			if err != nil {
 				next[rev] = e.now().Add(time.Minute)

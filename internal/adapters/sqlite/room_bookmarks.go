@@ -44,8 +44,13 @@ func writeRoomTitle(ctx context.Context, q *dbgen.Queries, current domain.Conver
 }
 
 func queueRoomBookmark(ctx context.Context, q *dbgen.Queries, intent domain.RoomSession) error {
-	return q.QueueRoomBookmark(ctx, dbgen.QueueRoomBookmarkParams{
-		ConversationID: string(intent.ConversationID), RevisionID: string(intent.IntentRevisionID), Ready: number(!intent.Active),
+	if intent.Active {
+		return q.AwaitRoomBookmarkJoin(ctx, dbgen.AwaitRoomBookmarkJoinParams{
+			ConversationID: string(intent.ConversationID), RevisionID: string(intent.IntentRevisionID),
+		})
+	}
+	return q.QueueRoomBookmarkLeave(ctx, dbgen.QueueRoomBookmarkLeaveParams{
+		ConversationID: string(intent.ConversationID), RevisionID: string(intent.IntentRevisionID),
 	})
 }
 
@@ -56,13 +61,15 @@ func (s *Store) PendingRoomBookmarks(ctx context.Context) ([]domain.RoomSession,
 	}
 	updates := make([]domain.RoomSession, 0, len(rows))
 	for _, row := range rows {
-		intent, err := decodeRoomIntent(row)
-		if err != nil {
-			return nil, err
-		}
-		updates = append(updates, intent)
+		updates = append(updates, domain.RoomSession{AccountID: domain.ID(row.AccountID), ConversationID: domain.ID(row.ConversationID),
+			IntentRevisionID: domain.ID(row.RevisionID), Active: row.Autojoin != 0, Nickname: row.Nickname})
 	}
 	return updates, nil
+}
+
+func (s *Store) AdmitRoomBookmark(ctx context.Context, id, revision domain.ID) (bool, error) {
+	n, err := s.queries.AdmitRoomBookmark(ctx, dbgen.AdmitRoomBookmarkParams{ConversationID: string(id), RevisionID: string(revision)})
+	return n != 0, err
 }
 
 func (s *Store) CompleteRoomBookmark(ctx context.Context, id, revision domain.ID) error {

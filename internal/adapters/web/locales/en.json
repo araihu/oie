@@ -226,7 +226,7 @@
   "RoomInvalidService": "That domain doesn’t host XMPP groups. Check the group address.",
   "RoomCreationUnavailable": "Couldn’t verify the group address. Check your connection and try again.",
   "RemoveFromChats": "Remove from chats",
-  "RoomRemoveWarning": "Oiê will leave the group and remove it from your chat lists. The group and its saved history will stay.",
+  "RoomRemoveWarning": "Oiê will leave the group and remove it from your chats. If the group is bookmarked, Oiê will ask your XMPP server to turn off autojoin for this account. The group and your history will stay.",
   "DirectRemoveWarning": "Your saved history will stay. The chat will return when you open it again or receive a new message.",
   "RemoveFromChatsUnavailable": "Couldn’t remove the chat. Try again.",
   "RemoveFromChatsConflict": "The chat has changed. Close and reopen the confirmation to try again.",

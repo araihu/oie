@@ -219,6 +219,45 @@ func TestRoomEntryCreationPreviewAndReplay(t *testing.T) {
 		t.Fatalf("entry did not reuse room: %+v %v", joinedBob, err)
 	}
 	waitRoom(joinedBob.Conversation.ID, "joined")
+	observer, observerConn := seedSession(t, ctx, "bob@localhost", "bob-local-only", roots)
+	defer func() { _ = observerConn.Close() }()
+	go func() { _ = observer.Serve(nil) }()
+	waitBookmark := func(autojoin bool) {
+		t.Helper()
+		owner := jid.MustParse("bob@localhost")
+		query := `<pubsub xmlns="http://jabber.org/protocol/pubsub"><items node="urn:xmpp:bookmarks:1"><item id="` + address + `"/></items></pubsub>`
+		eventually(t, func() bool {
+			payload, kind, err := profileFixtureIQ(ctx, observer, owner, stanza.GetIQ, query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kind != stanza.ResultIQ {
+				return false
+			}
+			var result struct {
+				Item struct {
+					ID         string `xml:"id,attr"`
+					Conference *struct {
+						Autojoin bool    `xml:"autojoin,attr"`
+						Nick     string  `xml:"nick"`
+						Password *string `xml:"password"`
+					} `xml:"urn:xmpp:bookmarks:1 conference"`
+				} `xml:"items>item"`
+			}
+			if err := xml.Unmarshal([]byte(payload), &result); err != nil {
+				t.Fatal(err)
+			}
+			conf := result.Item.Conference
+			if conf == nil || result.Item.ID != address {
+				return false
+			}
+			if conf.Password != nil {
+				t.Fatal("room entry password appeared in the server bookmark")
+			}
+			return conf.Autojoin == autojoin && conf.Nick == "Reader"
+		})
+	}
+	waitBookmark(true)
 	rooms, err := engine.Conversations(ctx, "", application.ConversationQuery{AccountID: bob, Kind: "room", Query: "Garden & Books", Limit: 100})
 	if err != nil || !slices.ContainsFunc(rooms, func(c domain.Conversation) bool {
 		return c.ID == joinedBob.Conversation.ID && c.Title == "Garden & Books"
@@ -459,7 +498,7 @@ func TestRoomEntryCreationPreviewAndReplay(t *testing.T) {
 	}
 
 	manage(joinedBob.Conversation.ID, "destroy", "", "", "denied")
-	testRoomRemoval(t, ctx, engine, joinedBob.Conversation.ID, bob, address)
+	testRoomRemoval(t, ctx, engine, joinedBob.Conversation.ID, bob, address, waitBookmark)
 	waitRoom(joinedBob.Conversation.ID, "joined")
 	if _, err := engine.OpenRoom(ctx, id(), alice, address, "Host", "", false); err != nil {
 		t.Fatal(err)
@@ -546,7 +585,7 @@ func TestRoomEntryCreationPreviewAndReplay(t *testing.T) {
 	})
 }
 
-func testRoomRemoval(t *testing.T, ctx context.Context, engine *application.Engine, conversation, account domain.ID, address string) {
+func testRoomRemoval(t *testing.T, ctx context.Context, engine *application.Engine, conversation, account domain.ID, address string, waitBookmark func(bool)) {
 	t.Helper()
 	before, err := engine.Conversation(ctx, conversation)
 	if err != nil {
@@ -581,6 +620,7 @@ func testRoomRemoval(t *testing.T, ctx context.Context, engine *application.Engi
 	if preview, err := engine.PreviewRoom(ctx, account, address, false); err != nil || preview.State != "known" {
 		t.Fatalf("local removal changed server room: %+v %v", preview, err)
 	}
+	waitBookmark(false)
 	reopened, err := engine.OpenRoom(ctx, id(), account, address, "Reader", "", false)
 	if err != nil || reopened.Conversation.ID != conversation || reopened.Conversation.RemovedFromChats || reopened.Conversation.Archived {
 		t.Fatalf("explicit entry did not restore the room: %+v %v", reopened, err)

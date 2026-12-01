@@ -203,7 +203,11 @@ func (s *Store) RecordRoomSession(ctx context.Context, state domain.RoomSession,
 		return nil
 	}
 	if state.State == "joined" && current.Active == 1 {
-		if err := q.ConfirmRoomBookmark(ctx, dbgen.ConfirmRoomBookmarkParams{ConversationID: current.ConversationID, RevisionID: current.RevisionID}); err != nil {
+		if err := q.ConfirmRoomBookmark(ctx, dbgen.ConfirmRoomBookmarkParams{ConversationID: current.ConversationID, RevisionID: current.RevisionID, Nickname: state.Nickname}); err != nil {
+			return err
+		}
+
+		if err := q.FinishRoomBookmarkJoin(ctx, dbgen.FinishRoomBookmarkJoinParams{ConversationID: current.ConversationID, RevisionID: current.RevisionID}); err != nil {
 			return err
 		}
 	}
