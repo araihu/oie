@@ -178,16 +178,18 @@ type connectionView struct {
 	Value engineapi.Connection
 }
 type view struct {
-	OmemoEnabled         bool
-	BrowserPush          bool
-	OfflineHistory       bool
-	OfflineEngineStatus  string
-	HostedSignIn         bool
-	RemoteSignInURL      string
-	AccountAvatarBorders map[string]string
-	EngineMode           *engineMode
-	StarredContent       starredContent
-	PreviewScope         string
+	OmemoEnabled                bool
+	OmemoError, OmemoReturnChat string
+	OmemoFirstUse               bool
+	BrowserPush                 bool
+	OfflineHistory              bool
+	OfflineEngineStatus         string
+	HostedSignIn                bool
+	RemoteSignInURL             string
+	AccountAvatarBorders        map[string]string
+	EngineMode                  *engineMode
+	StarredContent              starredContent
+	PreviewScope                string
 
 	FavoritesPage                   *engineapi.StarredMessagePage
 	FavoritesCursor, FavoritesQuery string
@@ -535,6 +537,8 @@ type copy struct {
 
 	OmemoTitle, OmemoHosted, OmemoRequired, OmemoPlain, OmemoEnable, OmemoDisable      string
 	OmemoCompare, OmemoConfirm, OmemoDevice, OmemoThis, OmemoVerified, OmemoUnverified string
+	OmemoBack, OmemoProfileChanges                                                     string
+	OmemoManageDevices, OmemoMyDevices                                                 string
 	OmemoInactive, OmemoShare, OmemoDistrust, OmemoNoDevices, OmemoInput, OmemoImage   string
 	OmemoRoomTitle, OmemoRoomUnavailable, OmemoRoomMembers                             string
 	OmemoRoomActive, OmemoRoomEnable, OmemoRoomDisable                                 string
@@ -1299,7 +1303,7 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	v.CanResetData = engine.JSON200.CanResetData != nil && *engine.JSON200.CanResetData
 	v.Preview = engine.HTTPResponse.Header.Get("X-Oie-Mock") == "true"
 	v.configureConversationFilterSupport(engine.JSON200.ApiVersion, v.Preview)
-	v.OmemoEnabled = engine.JSON200.OmemoEnabled != nil && *engine.JSON200.OmemoEnabled
+	v.OmemoEnabled = offersOMEMO(engine.JSON200)
 	v.Role = engine.JSON200.Role
 	if r.URL.Path == "/ui/refresh" && v.EventCursor != "" && (v.Section == "chats" || v.Section == "archived") {
 		if r.Header.Get("X-Oie-Refresh-Cursor") == v.EventCursor {

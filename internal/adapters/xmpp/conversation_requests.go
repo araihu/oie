@@ -83,7 +83,10 @@ func (m *Manager) checkDirectRequests(ctx context.Context, host application.Conv
 
 func (m *Manager) hasPriorDirectHistory(ctx context.Context, e *entry, session *mx.Session, chat domain.Conversation) bool {
 	if e.omemoDevice != nil {
-		return false
+		required, err := e.omemoDevice.RequiresEncryption(chat.Address)
+		if !m.omemoPerChat || err != nil || required {
+			return false
+		}
 	}
 	check := chat.DirectHistoryCheck
 	if supported, err := m.supportsArchive(ctx, e, session, e.account.Address); err != nil || !supported {

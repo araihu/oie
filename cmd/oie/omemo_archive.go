@@ -139,7 +139,11 @@ func runOMEMOArchive(ctx context.Context, action string, args []string, w io.Wri
 		}
 		return publishBackup(ctx, *filename, func(out io.Writer) error { return d.ExportIdentity(out, a.Address, password) })
 	case "import-key":
-		return omemo.RestoreIdentity(source, password, path, a.Address, *fingerprint)
+		perChat, err := omemo.ChatProfile(omemo.ProfileDir(*root))
+		if err != nil {
+			return err
+		}
+		return omemo.RestoreIdentity(source, password, path, a.Address, *fingerprint, perChat)
 	default:
 		return errors.New("unknown archive operation")
 	}

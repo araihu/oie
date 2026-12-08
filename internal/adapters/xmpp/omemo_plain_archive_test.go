@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/araihu/oie/internal/adapters/xmpp/omemo"
 	"github.com/araihu/oie/internal/application"
 	"github.com/araihu/oie/internal/domain"
 )
@@ -64,10 +66,7 @@ func TestDirectOMEMOArchiveRecoversOnlyCurrentPlaintextPeer(t *testing.T) {
 				if iq.To.String() != account {
 					t.Errorf("direct recovery used %s as archive scope", iq.To)
 				}
-				record := func(uid, sender, payload string) string {
-					return fmt.Sprintf(`<message xmlns="jabber:client" from="%s"><result xmlns="urn:xmpp:mam:2" id="%s" queryid="%s"><forwarded xmlns="urn:xmpp:forward:0"><delay xmlns="urn:xmpp:delay" stamp="%s"/><message xmlns="jabber:client" from="%s" to="%s" id="%s" type="chat">%s</message></forwarded></result></message>`,
-						account, uid, iq.Query.ID, at, sender, account, uid, payload)
-				}
+
 				var page, first, last string
 				switch request {
 				case 0:
@@ -75,9 +74,9 @@ func TestDirectOMEMOArchiveRecoversOnlyCurrentPlaintextPeer(t *testing.T) {
 						t.Errorf("plaintext recovery did not use a new retention-scoped cursor: %+v", iq)
 					}
 					first, last = "bob-plain", "bob-encrypted"
-					page = record(first, peer, "<body>Explicitly allowed plaintext</body>") +
-						record("outside-peer", other, "<body>Other peer from same query</body>") +
-						record(last, peer, encrypted)
+					page = directArchiveRecord(account, iq.Query.ID, at, first, peer, "<body>Explicitly allowed plaintext</body>") +
+						directArchiveRecord(account, iq.Query.ID, at, "outside-peer", other, "<body>Other peer from same query</body>") +
+						directArchiveRecord(account, iq.Query.ID, at, last, peer, encrypted)
 					if test.revoke {
 						if err := device.SetEncryption(peer, true); err != nil {
 							t.Error(err)
@@ -88,13 +87,13 @@ func TestDirectOMEMOArchiveRecoversOnlyCurrentPlaintextPeer(t *testing.T) {
 						t.Errorf("unexpected protected peer scope %s", iq.field("with"))
 					}
 					first, last = "eve-plain", "eve-plain"
-					page = record(first, other, "<body>Protected peer plaintext</body>")
+					page = directArchiveRecord(account, iq.Query.ID, at, first, other, "<body>Protected peer plaintext</body>")
 				case 2:
 					if iq.field("with") != "" {
 						t.Errorf("unexpected account-wide peer scope %s", iq.field("with"))
 					}
 					first, last = "unscoped-plain", "unscoped-plain"
-					page = record(first, peer, "<body>Unscoped plaintext</body>")
+					page = directArchiveRecord(account, iq.Query.ID, at, first, peer, "<body>Unscoped plaintext</body>")
 				default:
 					t.Error("unexpected archive query")
 					return iq.page(true)
@@ -122,5 +121,41 @@ func TestDirectOMEMOArchiveRecoversOnlyCurrentPlaintextPeer(t *testing.T) {
 				t.Fatalf("unexpected historical data or checkpoint: %v %+v %+v", err, host.messages, host.checkpoints)
 			}
 		})
+	}
+}
+
+func directArchiveRecord(account, queryID, at, uid, sender, payload string) string {
+	return fmt.Sprintf(`<message xmlns="jabber:client" from="%s"><result xmlns="urn:xmpp:mam:2" id="%s" queryid="%s"><forwarded xmlns="urn:xmpp:forward:0"><delay xmlns="urn:xmpp:delay" stamp="%s"/><message xmlns="jabber:client" from="%s" to="%s" id="%s" type="chat">%s</message></forwarded></result></message>`,
+		account, uid, queryID, at, sender, account, uid, payload)
+}
+
+func TestChatOMEMOArchiveDiscoversOnlyPlaintextPeers(t *testing.T) {
+	const account, plain, protected = "alice@example.test", "bob@example.test", "eve@example.test"
+	device, err := omemo.OpenForChat(filepath.Join(t.TempDir(), "device.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := device.SetEncryption(protected, true); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339Nano)
+	m, e, base := archiveFixture(t, func(iq testArchiveIQ, request int) string {
+		if request != 0 || iq.field("with") != "" {
+			t.Error("unexpected scoped or repeated query")
+		}
+		page := directArchiveRecord(account, iq.Query.ID, at, "plain", plain, "<body>Plain chat</body>") +
+			directArchiveRecord(account, iq.Query.ID, at, "blocked", protected, "<body>Unencrypted text from a protected chat</body>")
+		return page + fmt.Sprintf(`<iq xmlns="jabber:client" from="%s" type="result" id="%s"><fin xmlns="urn:xmpp:mam:2" complete="true"><set xmlns="http://jabber.org/protocol/rsm"><first>plain</first><last>blocked</last></set></fin></iq>`, account, iq.ID)
+	})
+	m.omemoPerChat, e.omemoDevice = true, device
+	host := &plaintextDirectArchiveHost{testArchiveHost: base, checkpoints: map[string]string{}}
+	m.host = host
+	ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
+	defer cancel()
+	if err := m.recoverDirectArchives(ctx, host, e, e.session); err != nil {
+		t.Fatal(err)
+	}
+	if len(host.messages) != 1 || host.messages["plain"].OriginalText != "Plain chat" {
+		t.Fatalf("unexpected recovered messages: %+v", host.messages)
 	}
 }

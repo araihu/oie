@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/araihu/oie/internal/adapters/xmpp/omemo"
@@ -111,6 +112,8 @@ type Manager struct {
 	publicUploadClient, privateUploadClient *http.Client
 	encryptedDownloads                      chan struct{}
 	omemoDir                                string
+	omemoPerChat                            bool
+	omemoActive                             atomic.Bool
 	diagnostics                             *diagnostics.Logger
 	dir                                     string
 	roots                                   *x509.CertPool
@@ -279,7 +282,14 @@ func (m *Manager) replace(a domain.Account, cfg configuration) *entry {
 	e := &entry{detailsWake: make(chan struct{}, 1), avatarWake: make(chan struct{}, 1), accountAvatarGate: avatarGate, avatarTargets: map[string]string{}, avatarDirty: map[string]string{}, account: a, config: cfg, cancel: cancel, state: domain.Connection{AccountID: a.ID, State: state, UpdatedAt: time.Now().UTC()}}
 	var deviceErr error
 	if cfg.Enabled && m.omemoDir != "" {
-		e.omemoDevice, deviceErr = omemo.Open(filepath.Join(m.omemoDir, string(a.ID), "device.json"))
+		if m.omemoPerChat {
+			e.omemoDevice, deviceErr = m.accountDevice(a.ID)
+			if errors.Is(deviceErr, os.ErrNotExist) {
+				deviceErr = nil
+			}
+		} else {
+			e.omemoDevice, deviceErr = omemo.Open(filepath.Join(m.omemoDir, string(a.ID), "device.json"))
+		}
 		e.omemoRefresh = make(chan struct{}, 1)
 		e.omemoPeers = make(chan string, 8)
 	}
@@ -455,7 +465,7 @@ func (m *Manager) run(ctx context.Context, e *entry) {
 			var show string
 			show, err = m.configuredPresence(announceCtx, e.account.ID)
 			if err == nil {
-				err = session.Send(announceCtx, stanza.Presence{Type: stanza.AvailablePresence}.Wrap(presencePayload(show, m.omemoDir != "")))
+				err = session.Send(announceCtx, stanza.Presence{Type: stanza.AvailablePresence}.Wrap(presencePayload(show, e.omemoDevice != nil)))
 			}
 			if err == nil {
 				e.presenceMu.Lock()
@@ -544,7 +554,7 @@ func (m *Manager) run(ctx context.Context, e *entry) {
 				if serving == nil {
 					serving = startServing()
 				}
-				if m.omemoDir != "" {
+				if e.omemoDevice != nil {
 					m.workers.Add(1)
 					go func() { defer m.workers.Done(); m.omemoPublishLoop(historyCtx, e, session) }()
 				}
@@ -801,7 +811,7 @@ func (m *Manager) Send(ctx context.Context, a domain.Account, out application.Ou
 	if session == nil || raw == nil || state != "connected" {
 		return application.NotSent
 	}
-	protected := out.DirectEncryption == "omemo" || m.omemoDir != "" && out.Kind != "room" && out.DirectEncryption != "plain"
+	protected := out.DirectEncryption == "omemo" || !m.omemoPerChat && m.omemoDir != "" && out.Kind != "room" && out.DirectEncryption != "plain"
 	if protected && e.omemoDevice == nil {
 		return application.NotSent
 	}
@@ -1174,7 +1184,7 @@ func (m *Manager) handle(ctx context.Context, e *entry, t xmlstream.TokenReadEnc
 		if msg.Type == stanza.GroupChatMessage && msg.Encrypted != nil {
 			return m.receiveRoomOMEMO(ctx, e, msg.Message, msg.replyMetadata, *msg.Encrypted, msg.Delay.Stamp, msg.Delay.From)
 		}
-		if m.omemoDir != "" && msg.Encrypted != nil {
+		if e.omemoDevice != nil && msg.Encrypted != nil {
 			if msg.MUC != nil || msg.Type != "" && msg.Type != stanza.ChatMessage && msg.Type != stanza.NormalMessage || msg.From.Localpart() == "" || msg.To.String() != "" && msg.To.Bare().String() != e.account.Address {
 				return nil
 			}
@@ -1183,7 +1193,7 @@ func (m *Manager) handle(ctx context.Context, e *entry, t xmlstream.TokenReadEnc
 		if handled, err := m.receiveRoomInvitation(ctx, e, msg.Message, msg.MUC, msg.DirectInvitations); handled {
 			return err
 		}
-		if m.omemoDir != "" && (msg.Type == "" || msg.Type == stanza.ChatMessage || msg.Type == stanza.NormalMessage) {
+		if e.omemoDevice != nil && (msg.Type == "" || msg.Type == stanza.ChatMessage || msg.Type == stanza.NormalMessage) {
 			required, err := e.omemoDevice.RequiresEncryption(msg.From.Bare().String())
 			if err != nil {
 				return err
@@ -1350,7 +1360,7 @@ func (m *Manager) handle(ctx context.Context, e *entry, t xmlstream.TokenReadEnc
 			reply = iq.Result(nil)
 		}
 		if query.Disco != nil && iq.Type == stanza.GetIQ {
-			info := localClientInfo(m.omemoDir != "")
+			info := localClientInfo(e.omemoDevice != nil)
 			caps := clientCaps(info)
 			if query.Disco.Node == "" || query.Disco.Node == caps.Node+"#"+caps.Ver {
 				info.Node = query.Disco.Node

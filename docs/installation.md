@@ -2,8 +2,7 @@
 
 [Open and share diagnostic logs](diagnostics.md) for desktop, Docker, or Helm.
 
-For encrypted messages and attachments in direct chats and private rooms,
-see [OMEMO setup and device verification](local-omemo.md). The same guide
+Open **Conversation details → OMEMO encryption** to turn on encryption for a direct chat or eligible private room. For fingerprints and encrypted attachments, see [OMEMO setup and device verification](local-omemo.md). The same guide
 covers private HTTPS upload services and profile recovery.
 
 ## Run with Docker

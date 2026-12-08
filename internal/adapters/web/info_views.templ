@@ -9,7 +9,7 @@ import (
 
 templ infoEntry(v view,kind,label string,symbol templ.Component){
 {{ screen:="shared" }}
-if kind=="stars" || kind=="participants" || kind=="retention" || kind=="read-receipts" || kind=="preferences" || kind=="connection" {
+if kind=="stars" || kind=="participants" || kind=="retention" || kind=="read-receipts" || kind=="preferences" || kind=="connection" || kind=="omemo" {
 {{screen=kind}}
 }
 @link.Link(v.infoHref(screen,kind,"infoQuery","","infoFocus",""),link.WithRootClass("oie-info-entry oie-destination"),link.WithAttrs(templ.Attributes{"data-info-nav":"","data-info-entry":kind})){

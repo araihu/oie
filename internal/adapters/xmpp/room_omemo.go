@@ -136,10 +136,6 @@ func (m *Manager) InspectRoomOMEMO(ctx context.Context, a domain.Account, room s
 }
 
 func (m *Manager) SetRoomOMEMO(ctx context.Context, a domain.Account, room string, enabled bool) error {
-	device, err := m.accountDevice(a.ID)
-	if err != nil {
-		return application.ErrProtocolUnavailable
-	}
 	if enabled {
 		state, err := m.InspectRoomOMEMO(ctx, a, room)
 		if err != nil {
@@ -148,6 +144,13 @@ func (m *Manager) SetRoomOMEMO(ctx context.Context, a domain.Account, room strin
 		if !state.Eligible || len(state.Members) == 0 {
 			return application.ErrStateConflict
 		}
+	}
+	device, err := m.accountDevice(a.ID)
+	if errors.Is(err, os.ErrNotExist) && enabled && m.omemoPerChat {
+		return m.activateChat(a, room, true)
+	}
+	if err != nil {
+		return application.ErrProtocolUnavailable
 	}
 	if e, _ := m.roomOMEMOEntry(a.ID); e != nil {
 		e.sendMu.Lock()

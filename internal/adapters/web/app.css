@@ -1083,6 +1083,7 @@ html:not(.dark) #favorites-results .oie-bubble { --color-surface-alt: var(--oie-
 .oie-engine-retention-status [data-retention-retry][hidden]{display:inline-flex;visibility:hidden}
 .oie-engine-retention-status p{margin:0}
 
+.oie-omemo-drawer iframe {width:100%; height:70dvh; border:0; background:transparent}
 .oie-omemo-settings {max-width: 42rem; margin: 2rem auto; padding: 1rem; overflow-wrap: anywhere}
 .oie-omemo-settings section,.oie-omemo-settings form {margin-block: 1.5rem}
 .oie-omemo-settings label {display: grid; gap: .25rem; margin-block: .75rem}

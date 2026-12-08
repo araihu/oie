@@ -22,10 +22,16 @@ templ omemoSettingsPage(v view, state engineapi.OmemoDevices, account, chat stri
 		</head>
 		<body>
 			<main class="oie-omemo-settings">
+				if chat=="" && v.OmemoReturnChat!="" {
+					<a href={ templ.SafeURL(v.omemoHref(account, v.OmemoReturnChat)) }>{ v.Text.OmemoBack }</a>
+				}
 				<h1>{ v.Text.OmemoTitle }</h1>
 				<p>{ state.Address }</p>
 				if v.Role=="hosted" {
 					<p>{ v.Text.OmemoHosted }</p>
+				}
+				if v.OmemoError != "" {
+					<p role="alert">{ v.OmemoError }</p>
 				}
 				if preview!=nil {
 					<form method="post" action={ templ.SafeURL(v.omemoDeviceFormHref(account, chat, state.Address)) }>
@@ -50,12 +56,18 @@ templ omemoSettingsPage(v view, state engineapi.OmemoDevices, account, chat stri
 								}
 							} else {
 								@omemoFields(v, "encrypt")
+								if v.OmemoFirstUse {
+									<p>{ v.Text.OmemoProfileChanges }</p>
+								}
 								<p>{ v.Text.OmemoPlain }</p>
 								@button.Button(button.WithType("submit")) {
 									{ v.Text.OmemoEnable }
 								}
 							}
 						</form>
+					}
+					if chat!="" && state.Encrypted {
+						<a href={ templ.SafeURL(v.omemoHref(account, "")) }>{ v.Text.OmemoMyDevices }</a>
 					}
 					for _,d:=range state.Devices {
 						<section>
@@ -90,18 +102,23 @@ templ omemoSettingsPage(v view, state engineapi.OmemoDevices, account, chat stri
 							}
 						</section>
 					}
-					if len(state.Devices)==0 {
+					if state.Encrypted || len(state.Devices)>0 {
+						<a href={ templ.SafeURL(v.omemoDeviceFormHref(account, chat, state.Address)) }>{ v.Text.DetailsRefresh }</a>
+					}
+					if len(state.Devices)==0 && (state.Encrypted || chat=="") {
 						<p>{ v.Text.OmemoNoDevices }</p>
 					}
-					<form method="post" enctype="multipart/form-data" action={ templ.SafeURL(v.omemoDeviceFormHref(account, chat, state.Address)) }>
-						@omemoFields(v, "review")
-						<h2>{ v.Text.OmemoCompare }</h2>
-						<label>{ v.Text.OmemoInput }<input name="candidate" autocomplete="off" spellcheck="false"/></label>
-						<label>{ v.Text.OmemoImage }<input type="file" name="qr" accept="image/png,image/jpeg"/></label>
-						@button.Button(button.WithType("submit")) {
-							{ v.Text.OmemoReview }
-						}
-					</form>
+					if len(state.Devices)>0 {
+						<form method="post" enctype="multipart/form-data" action={ templ.SafeURL(v.omemoDeviceFormHref(account, chat, state.Address)) }>
+							@omemoFields(v, "review")
+							<h2>{ v.Text.OmemoCompare }</h2>
+							<label>{ v.Text.OmemoInput }<input name="candidate" autocomplete="off" spellcheck="false"/></label>
+							<label>{ v.Text.OmemoImage }<input type="file" name="qr" accept="image/png,image/jpeg"/></label>
+							@button.Button(button.WithType("submit")) {
+								{ v.Text.OmemoReview }
+							}
+						</form>
+					}
 				}
 			</main>
 		</body>
@@ -123,6 +140,9 @@ templ roomOmemoSettings(v view, room engineapi.RoomOmemo, account, chat string, 
 			<main class="oie-omemo-settings">
 				<h1>{ v.Text.OmemoRoomTitle }</h1>
 				<p>{ room.Address }</p>
+				if v.Role=="hosted" {
+					<p>{ v.Text.OmemoHosted }</p>
+				}
 				if retry {
 					<p role="alert">{ v.Text.SharedActionFailed }</p>
 				}
@@ -136,10 +156,17 @@ templ roomOmemoSettings(v view, room engineapi.RoomOmemo, account, chat string, 
 					<form method="post" action={ templ.SafeURL(v.omemoHref(account, chat)) }>
 						if room.Enabled {
 							@omemoFields(v, "plaintext")
-							@button.Button(button.WithType("submit")){ { v.Text.OmemoRoomDisable } }
+							@button.Button(button.WithType("submit")) {
+								{ v.Text.OmemoRoomDisable }
+							}
 						} else {
 							@omemoFields(v, "encrypt")
-							@button.Button(button.WithType("submit")){ { v.Text.OmemoRoomEnable } }
+							if v.OmemoFirstUse {
+								<p>{ v.Text.OmemoProfileChanges }</p>
+							}
+							@button.Button(button.WithType("submit")) {
+								{ v.Text.OmemoRoomEnable }
+							}
 						}
 					</form>
 				}
