@@ -52,6 +52,8 @@ type Device struct {
 
 type state struct {
 	EncryptedRooms map[string]bool `json:",omitempty"`
+	PerChat        bool            `json:",omitempty"`
+	EncryptedPeers map[string]bool `json:",omitempty"`
 	PlainPeers     map[string]bool `json:",omitempty"`
 	Pending        []Pending       `json:",omitempty"`
 	Version        int
@@ -66,6 +68,12 @@ type state struct {
 }
 
 func Open(path string) (*Device, error) {
+	return openDevice(path, false)
+}
+
+func OpenForChat(path string) (*Device, error) { return openDevice(path, true) }
+
+func openDevice(path string, perChat bool) (*Device, error) {
 	d := &Device{path: path}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
@@ -93,7 +101,7 @@ func Open(path string) (*Device, error) {
 		return nil, err
 	}
 	secret := pair.PrivateKey().Serialize()
-	s := &state{Version: 1, DeviceID: uint32(id.Int64() + 1), Secret: secret[:], NextPreKey: 1, PreKeys: map[uint32][]byte{}, Signed: signed.Serialize(), Verified: map[string]string{}, Sessions: map[string][]byte{}}
+	s := &state{PerChat: perChat, Version: 1, DeviceID: uint32(id.Int64() + 1), Secret: secret[:], NextPreKey: 1, PreKeys: map[uint32][]byte{}, Signed: signed.Serialize(), Verified: map[string]string{}, Sessions: map[string][]byte{}}
 	if err = s.replenish(); err != nil {
 		return nil, err
 	}
@@ -305,6 +313,40 @@ func (s *state) signedKey() (*record.SignedPreKey, error) {
 
 // ProfileDir is the durable opt-in for an experimental encrypted local profile.
 func ProfileDir(root string) string { return filepath.Join(root, "private", "omemo") }
+
+// ChatProfile distinguishes opt-in conversations from the original profile-wide policy.
+func ChatProfile(dir string) (bool, error) {
+	info, err := os.Stat(filepath.Join(dir, "per-chat"))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.IsDir() {
+		return false, ErrInvalid
+	}
+	return true, nil
+}
+
+// InitializeChatProfile publishes the backup guard and default policy together.
+// The calling engine holds the profile lock and serializes first activation.
+func InitializeChatProfile(dir string) error {
+	if ok, err := ChatProfile(dir); err != nil || ok {
+		return err
+	}
+	parent := filepath.Dir(dir)
+	tmp, err := os.MkdirTemp(parent, ".omemo-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	if err := os.Mkdir(filepath.Join(tmp, "per-chat"), 0700); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dir)
+}
+
 func ProfileEnabled(root string) (bool, error) {
 	info, err := os.Lstat(ProfileDir(root))
 	if errors.Is(err, os.ErrNotExist) {

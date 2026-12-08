@@ -1223,7 +1223,9 @@ A separate native daemon is an accepted future option. Wails desktop packaging i
 
 ### 16.3 Local-engine OMEMO (B16)
 
-**First milestone (backlog).** Send and receive encrypted text in a direct XMPP
+**AGREED:** Enable OMEMO directly in conversation details without command-line setup. Keep device verification and pending-send recovery inside the chat. New profiles enable encryption per conversation; preserve the policy of existing OMEMO profiles. Require manual fingerprint verification for every active recipient device.
+
+Send and receive encrypted text in a direct XMPP
 conversation. The local engine owns an OMEMO device identity for each account.
 Offer an encryption control in the conversation and show whether a message was
 encrypted. If an encrypted send needs a trust decision or a compatible peer,
@@ -1276,7 +1278,7 @@ while the user reviews devices. Gajim exposes copyable fingerprints, QR codes,
 trust states and inactive devices. Conversations lets users scan from its trust
 screen and checks that the code belongs to the chat. Both clients support blind
 trust before verification. Oiê must reserve “verified” for an authenticated
-fingerprint. The initial trust policy is open.
+fingerprint. Oiê currently requires explicit fingerprint verification.
 [Gajim trust manager](https://github.com/gajim/gajim/blob/ff64611a76a2cf05c7381a8738e6ba9cd30e60b6/src/gajim/gtk/crypto_trust_manager.py) ·
 [Conversations trust screen](https://codeberg.org/iNPUTmice/Conversations/src/commit/923b2422c3fd0bb8b472f207cc3440f566cad5d5/src/main/java/eu/siacs/conversations/ui/TrustKeysActivity.java)
 

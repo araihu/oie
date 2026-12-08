@@ -25,7 +25,7 @@ func (v view) infoBackHref() string {
 		return v.infoHref("preferences", "", "infoFocus", v.InfoView)
 	}
 	focus := v.InfoType
-	if v.InfoView == "stars" || v.InfoView == "participants" || v.InfoView == "preferences" || v.InfoView == "connection" {
+	if v.InfoView == "stars" || v.InfoView == "participants" || v.InfoView == "preferences" || v.InfoView == "connection" || v.InfoView == "omemo" {
 		focus = v.InfoView
 	}
 	return v.infoHref("", "", "infoQuery", "", "infoIncludeRetracted", "", "infoFocus", focus)

@@ -257,7 +257,17 @@ func (m *Manager) ingestArchivePage(ctx context.Context, page archivePage) error
 		}
 	}
 	receive := func(in application.Incoming) error {
-		err := m.host.Receive(ctx, in)
+		var err error
+		entry := page.omemoEntry
+		if m.omemoPerChat && entry != nil && entry.omemoDevice != nil && page.Query.Scope == entry.account.Address && page.Query.ConfirmRetractionID == "" {
+			peer := in.Address
+			if in.Reaction != nil {
+				peer = in.Reaction.Address
+			}
+			_, err = entry.omemoDevice.WithPlaintextPeer(ctx, peer, func() error { return m.host.Receive(ctx, in) })
+		} else {
+			err = m.host.Receive(ctx, in)
+		}
 		if (in.Reaction != nil || page.Query.RoomOMEMO && (in.Retraction != nil || in.Moderation != nil)) && errors.Is(err, application.ErrInvalid) {
 			return nil
 		}

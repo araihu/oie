@@ -40,7 +40,7 @@ type omemoItems struct {
 	} `xml:"http://jabber.org/protocol/pubsub items"`
 }
 
-func (m *Manager) EnableOMEMO(dir string) { m.omemoDir = dir }
+func (m *Manager) EnableOMEMO(dir string) { m.omemoDir = dir; m.omemoActive.Store(true) }
 func getOMEMOItem(ctx context.Context, e *entry, s *mx.Session, peer, node string) (omemoItems, error) {
 	// Node names are local constants or decimal device identifiers.
 	var reply omemoItems

@@ -1,9 +1,10 @@
 # OMEMO for direct chats and private rooms (B16 preview)
 
 This increment adds the legacy OMEMO wire format used by Gajim and Conversations
-(`eu.siacs.conversations.axolotl`) to local and hosted engines. Enable it once
-per profile. Direct messages require verified recipient devices by default. In conversation details, **OMEMO encryption**
-opens the device list and the encryption control. Changing the control applies
+(`eu.siacs.conversations.axolotl`) to local and hosted engines. Enable encryption from **Conversation details → OMEMO encryption**.
+Oiê creates the account's identity on first activation. New profiles choose
+encryption per conversation. Profiles initialized earlier with `oie omemo init`
+keep their identity, trust decisions and previous encryption defaults. Changing the control applies
 to future messages. A queued encrypted message keeps its protection through
 retries and restarts.
 
@@ -15,33 +16,10 @@ once. The server operator can read the messages. Use the existing
 
 ## Try it
 
-1. Build the engine with `make build`. Initialize a profile while its engine is stopped, then launch it.
-
-   ```sh
-   export OIE_DATA_DIR="$(mktemp -d)"
-   ./bin/oie omemo init
-   ./bin/oie --listen 127.0.0.1:8080
-   ```
-
-2. Add and connect an XMPP account in Oiê. Open a direct chat and send a short message. It stays queued while a recipient needs verification. In a second terminal, select the same `OIE_DATA_DIR`. Find the account UUID with `oiectl` or `GET /api/v1/accounts`. Display this device's public fingerprint and the keys discovered during sending or receipt.
-
-   ```sh
-   ./bin/oie omemo devices --account "$ACCOUNT_ID"
-   ```
-
-3. Compare the fingerprint over an authenticated channel. Gajim shows its own identity in the account's OMEMO settings. Conversations shows **OMEMO fingerprint** in **Account details**. In Oiê, open the OMEMO page for the account to share its fingerprint or QR code. Open it from a direct conversation to enter a fingerprint, paste an XMPP verification link, or upload its QR image (PNG or JPEG). Review the address, device ID and fingerprint before confirming. You can also verify from the CLI. Compare all eight groups of hex digits and confirm the bare account address and device ID. Spaces between groups are accepted.
-
-   ```sh
-   ./bin/oie omemo verify --account "$ACCOUNT_ID" --peer "$PEER_JID" \
-     --device "$DEVICE_ID" --fingerprint "$FINGERPRINT"
-   ```
-
-4. Repeat for each published recipient device and each other device of your own account. Oiê then retries the queued message. Compare Oiê's local fingerprint on the other client as well. To withdraw a device's approval, run the following command. Subsequent direct sends wait for verification while that device is advertised.
-
-   ```sh
-   ./bin/oie omemo distrust --account "$ACCOUNT_ID" --peer "$PEER_JID" \
-     --device "$DEVICE_ID"
-   ```
+1. Open a direct chat and choose **Conversation details → OMEMO encryption → Encrypt future messages**. On first use the engine prepares the account device and reconnects an already connected account. In hosted mode the server holds the keys. Using OMEMO switches the profile to encrypted history backups and disables automatic link previews.
+2. Send a message. If a device needs verification, the message stays queued. Select **Verify devices** on the message to open the device list inside the chat.
+3. In **My devices → Share fingerprint**, each person can share their public fingerprint, verification link or QR. Compare over an authenticated channel. Enter the peer's fingerprint or link, or choose their QR image. Select **Review device**, check the address, device ID and fingerprint, then choose **I compared this fingerprint. Verify device**. Use **Refresh** if a recently connected device has not appeared yet.
+4. Repeat for the peer's active devices and any other active devices on your own account. Oiê retries the original message when the devices are verified. **Withdraw verification** removes that approval.
 
 ## What this profile stores
 
@@ -56,9 +34,7 @@ A newly verified sender's held messages can then enter the timeline.
 The local timeline, search index and outgoing queue can contain readable text.
 Use OS account permissions and disk encryption to protect the profile.
 Automatic link preview fetching and conventional Oiê ZIP export are disabled
-in this profile. Encrypted direct messages have an OMEMO label. The engine
-accepts unencrypted direct text only when the user explicitly enables it for
-that peer. Replies in a protected conversation include the quote in the
+in this profile. Encrypted direct messages have an OMEMO label. Direct chats that require encryption accept encrypted messages only. Replies in a protected conversation include the quote in the
 encrypted text. Room mentions appear as text. Protocol edits and reactions
 are unavailable for protected messages and conversations.
 

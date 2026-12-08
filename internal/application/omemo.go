@@ -22,6 +22,7 @@ type OmemoDecision struct {
 }
 type OmemoProtocol interface {
 	OMEMOEnabled() bool
+	OMEMOProfileActive() bool
 	DirectEncryption(domain.Account, string) (string, error)
 	InspectOMEMO(context.Context, domain.Account, string) (OmemoDevices, error)
 	DecideOMEMO(context.Context, domain.Account, string, OmemoDecision) error
@@ -30,6 +31,11 @@ type OmemoProtocol interface {
 func (e *Engine) OMEMOEnabled() bool {
 	p, ok := e.protocols.(OmemoProtocol)
 	return ok && p.OMEMOEnabled()
+}
+
+func (e *Engine) OMEMOProfileActive() bool {
+	p, ok := e.protocols.(OmemoProtocol)
+	return ok && p.OMEMOProfileActive()
 }
 
 func (e *Engine) conversationEncryption(a domain.Account, c domain.Conversation) (string, error) {

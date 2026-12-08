@@ -31,19 +31,22 @@ func TestIdentityArchiveBindsAccountAndRetainsFreshSessions(t *testing.T) {
 		data              []byte
 		password, address string
 	}{{file.Bytes(), "wrong", owner}, {file.Bytes(), password, "bob@example.test"}, {file.Bytes()[:file.Len()-1], password, owner}} {
-		if err := RestoreIdentity(bytes.NewReader(restore.data), restore.password, target, restore.address, info.Fingerprint); err == nil {
+		if err := RestoreIdentity(bytes.NewReader(restore.data), restore.password, target, restore.address, info.Fingerprint, false); err == nil {
 			t.Fatal("invalid import succeeded")
 		}
 		if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal(err)
 		}
 	}
-	if err := RestoreIdentity(bytes.NewReader(file.Bytes()), password, target, owner, info.Fingerprint); err != nil {
+	if err := RestoreIdentity(bytes.NewReader(file.Bytes()), password, target, owner, info.Fingerprint, true); err != nil {
 		t.Fatal(err)
 	}
 	restored, err := Existing(target)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if encrypted, err := restored.RequiresEncryption("new@example.test"); err != nil || encrypted {
+		t.Fatalf("restored identity changed the default for other chats: %v", err)
 	}
 	id, fp, err := restored.LocalIdentity()
 	if err != nil || id != info.DeviceID || fp != info.Fingerprint {
