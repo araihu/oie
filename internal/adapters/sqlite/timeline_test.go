@@ -13,6 +13,28 @@ import (
 )
 
 func timelineID(n int) domain.ID { return domain.ID(fmt.Sprintf("019a5df0-1111-7000-8000-%012d", n)) }
+
+func TestTimelineBatchMasksModeratedRoomMessages(t *testing.T) {
+	store, engine, direct := outboxFixture(t)
+	room := outboundRoom(t, store, direct.AccountID, "room@conference.localhost")
+	now := time.Now().UTC()
+	ref := domain.MessageReference{Scope: "room:" + room.Address, ID: "notice-target"}
+	replySeed(t, store, room, "before", now, nil, nil)
+	target := replySeed(t, store, room, "removed", now.Add(time.Second), []domain.MessageReference{ref}, nil)
+	replySeed(t, store, room, "after", now.Add(2*time.Second), nil, nil)
+	notice := application.IncomingRoomModeration{StanzaID: ref.ID, At: now.Add(3 * time.Second)}
+	if err := store.RecordRoomModeration(t.Context(), room.AccountID, room.Address, notice); err != nil {
+		t.Fatal(err)
+	}
+	page, err := engine.Messages(t.Context(), room.ID, "", 50)
+	if err != nil || len(page) != 3 || page[0].OriginalText != "after" || page[2].OriginalText != "before" {
+		t.Fatalf("unexpected room page: %+v %v", page, err)
+	}
+	if page[1].ID != target.ID || page[1].Moderation == nil || page[1].OriginalText != "" {
+		t.Fatalf("moderated message was not masked: %+v", page[1])
+	}
+}
+
 func TestMessagesAfterNearestChronologicalTieBreakAndScope(t *testing.T) {
 	s, e, c := outboxFixture(t)
 	base := time.Now().Add(-time.Hour).UTC().Truncate(time.Millisecond)

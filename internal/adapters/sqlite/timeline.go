@@ -35,13 +35,5 @@ func (s *Store) MessagesAfter(ctx context.Context, conversation, cursor domain.I
 	if err != nil {
 		return nil, err
 	}
-	for i := range items {
-		if err := hydrateMessageProjection(ctx, q, &items[i]); err != nil {
-			return nil, err
-		}
-		if err := hydrateReply(ctx, q, &items[i]); err != nil {
-			return nil, err
-		}
-	}
-	return items, nil
+	return hydrateMessageRows(ctx, q, items)
 }

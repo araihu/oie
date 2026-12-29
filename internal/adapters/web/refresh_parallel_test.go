@@ -6,11 +6,78 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/araihu/oie/internal/adapters/httpapi/engineapi"
 )
+
+func TestNavigationReadsOverlapAfterCursor(t *testing.T) {
+	for _, fragment := range []string{"", "conversation"} {
+		t.Run("fragment="+fragment, func(t *testing.T) {
+			var fixture liveFixture
+			var snapshot, page atomic.Bool
+			accounts, chat := make(chan struct{}), make(chan struct{})
+			peer := "/api/v1/conversations"
+			if fragment != "" {
+				peer += "/" + testChat
+			}
+			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/api/v1/engine" {
+					snapshot.Store(true)
+					_ = json.NewEncoder(w).Encode(engineapi.Engine{Id: testEngine, ApiVersion: "0.41.0", EventCursor: testEngine + ":3"})
+					return
+				}
+				if !snapshot.Load() {
+					t.Errorf("read before cursor: %s", r.URL.Path)
+				}
+				var wait chan struct{}
+				switch r.URL.Path {
+				case "/api/v1/accounts":
+					close(accounts)
+					wait = chat
+				case peer:
+					close(chat)
+					wait = accounts
+				case "/api/v1/conversations/" + testChat + "/messages":
+					if page.Swap(true) || r.URL.Query().Get("includePresentation") != "true" {
+						t.Error("expected a single page with presentation")
+					}
+					_ = json.NewEncoder(w).Encode(engineapi.MessagePage{Items: []engineapi.Message{fixture.message()}, Presentation: &engineapi.MessagePresentation{}})
+					return
+				}
+				if wait != nil {
+					select {
+					case <-wait:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				fixture.ServeHTTP(w, r)
+			}))
+			defer backend.Close()
+			server, err := New(backend.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil)
+			if fragment != "" {
+				req.URL.RawQuery = "chat=" + testChat
+				req.Header.Set("HX-Request", "true")
+				req.Header.Set("X-Oie-Fragment", fragment)
+			}
+			v := server.baseView(req)
+			server.load(ctx, req, &v)
+			if v.Unavailable || v.EventCursor != testEngine+":3" || v.ChatID != testChat || len(v.Messages) != 1 || !page.Load() {
+				t.Fatalf("navigation failed: chat %s, cursor %s, messages %d", v.ChatID, v.EventCursor, len(v.Messages))
+			}
+		})
+	}
+}
 
 func TestRefreshUnreadReadsOverlapAndDeduplicateAcrossFilters(t *testing.T) {
 	active, archived := make(chan struct{}), make(chan struct{})

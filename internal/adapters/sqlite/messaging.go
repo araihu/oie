@@ -432,12 +432,17 @@ func (s *Store) Message(ctx context.Context, id domain.ID) (domain.Message, erro
 	return m, err
 }
 func (s *Store) Messages(ctx context.Context, id, cursor domain.ID, limit int) ([]domain.Message, error) {
-	canonical, err := resolveMessageAlias(ctx, s.read, cursor)
+	tx, q, err := beginRead(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	canonical, err := resolveMessageAlias(ctx, q, cursor)
 	if err != nil {
 		return nil, err
 	}
 	cursor = canonical
-	rows, err := s.read.ListMessages(ctx, dbgen.ListMessagesParams{PageConversationID: string(id), PageCursor: string(cursor), PageLimit: int64(limit)})
+	rows, err := q.ListMessages(ctx, dbgen.ListMessagesParams{PageConversationID: string(id), PageCursor: string(cursor), PageLimit: int64(limit)})
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +450,7 @@ func (s *Store) Messages(ctx context.Context, id, cursor domain.ID, limit int) (
 	if err != nil {
 		return nil, err
 	}
-	return s.hydrateReplies(ctx, items)
+	return hydrateMessageRows(ctx, q, items)
 }
 func decodeMessages(rows []dbgen.Message) ([]domain.Message, error) {
 	out := make([]domain.Message, 0, len(rows))

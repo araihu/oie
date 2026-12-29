@@ -72,6 +72,13 @@ func TestWithdrawnMessageIsMaskedInReceiptsAndConflicts(t *testing.T) {
 			t.Fatalf("withdrawn message escaped the retained-original path: %+v", message)
 		}
 	}
+	t.Run("timeline with ordinary messages", func(t *testing.T) {
+		page, err := engine.Messages(ctx, chat.ID, "", 50)
+		if err != nil || len(page) != 2 || page[0].ID != copiedID || page[1].OriginalText != source.Message.OriginalText {
+			t.Fatalf("unexpected timeline: %+v %v", page, err)
+		}
+		assertMasked(t, page[0])
+	})
 	t.Run("forward replay", func(t *testing.T) {
 		replay, err := engine.ForwardMessage(ctx, key, source.Message.ID, source.Message.RevisionID, chat.ID)
 		if err != nil || !replay.Replayed {

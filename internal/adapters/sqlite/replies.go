@@ -341,12 +341,31 @@ func hydrateReply(ctx context.Context, q *dbgen.Queries, m *domain.Message) erro
 	return nil
 }
 
-func (s *Store) hydrateReplies(ctx context.Context, items []domain.Message) ([]domain.Message, error) {
-	return hydrateMessageRows(ctx, s.read, items)
-}
-
+// The page and its metadata must share a read transaction so a concurrent
+// edit or withdrawal cannot change which rows need the full projection.
 func hydrateMessageRows(ctx context.Context, q *dbgen.Queries, items []domain.Message) ([]domain.Message, error) {
+	ids := make([]domain.ID, 0, len(items))
 	for i := range items {
+		m := &items[i]
+		if m.OutboundReply == nil && m.ProjectionSourceID == "" && !m.IsWithdrawn() {
+			ids = append(ids, m.ID)
+		}
+	}
+	var plain map[domain.ID]bool
+	if len(ids) > 1 {
+		rows, err := q.ListPlainTimelineIDs(ctx, jsonText(ids))
+		if err != nil {
+			return nil, err
+		}
+		plain = make(map[domain.ID]bool, len(rows))
+		for _, id := range rows {
+			plain[domain.ID(id)] = true
+		}
+	}
+	for i := range items {
+		if plain[items[i].ID] {
+			continue
+		}
 		if err := hydrateMessageProjection(ctx, q, &items[i]); err != nil {
 			return nil, err
 		}
