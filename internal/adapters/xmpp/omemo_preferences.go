@@ -13,10 +13,45 @@ import (
 	"github.com/araihu/oie/internal/domain"
 )
 
+// EnableChatOMEMO makes encryption available on demand for ordinary profiles.
+func (m *Manager) EnableChatOMEMO(dir string, active bool) {
+	m.omemoDir = dir
+	m.omemoPerChat = true
+	m.omemoActive.Store(active)
+}
+func (m *Manager) OMEMOProfileActive() bool { return m.omemoActive.Load() }
+func (m *Manager) activateChat(a domain.Account, address string, room bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := omemo.InitializeChatProfile(m.omemoDir); err != nil {
+		return err
+	}
+	m.omemoActive.Store(true)
+	device, err := omemo.OpenForChat(filepath.Join(m.omemoDir, string(a.ID), "device.json"))
+	if err != nil {
+		return err
+	}
+	if room {
+		err = m.saveRoomEncryption(device, roomOperationScope{a.ID, address}, true)
+	} else {
+		err = device.SetEncryption(address, true)
+	}
+	if err != nil {
+		return err
+	}
+	if e := m.entries[a.ID]; e != nil && e.config.Enabled && e.omemoDevice == nil {
+		m.replace(a, e.config)
+	}
+	return nil
+}
+
 func (m *Manager) OMEMOEnabled() bool { return m.omemoDir != "" }
 func (m *Manager) accountDevice(id domain.ID) (*omemo.Device, error) {
 	if !m.OMEMOEnabled() {
 		return nil, application.ErrProtocolUnavailable
+	}
+	if m.omemoPerChat && !m.omemoActive.Load() {
+		return nil, os.ErrNotExist
 	}
 	return omemo.Existing(filepath.Join(m.omemoDir, string(id), "device.json"))
 }
@@ -26,6 +61,9 @@ func (m *Manager) DirectEncryption(a domain.Account, peer string) (string, error
 	}
 	d, err := m.accountDevice(a.ID)
 	if errors.Is(err, os.ErrNotExist) {
+		if m.omemoPerChat {
+			return "plain", nil
+		}
 		return "omemo", nil
 	}
 	if err != nil {
@@ -42,6 +80,9 @@ func (m *Manager) DirectEncryption(a domain.Account, peer string) (string, error
 }
 func (m *Manager) InspectOMEMO(ctx context.Context, a domain.Account, peer string) (application.OmemoDevices, error) {
 	d, err := m.accountDevice(a.ID)
+	if errors.Is(err, os.ErrNotExist) && m.omemoPerChat {
+		return application.OmemoDevices{Address: peer}, nil
+	}
 	if err != nil {
 		return application.OmemoDevices{}, application.ErrProtocolUnavailable
 	}
@@ -56,7 +97,7 @@ func (m *Manager) InspectOMEMO(ctx context.Context, a domain.Account, peer strin
 		e.mu.RLock()
 		session := e.session
 		e.mu.RUnlock()
-		if session != nil {
+		if session != nil && e.omemoDevice != nil {
 			var skip uint32
 			if peer == a.Address {
 				skip = self
@@ -83,6 +124,9 @@ func (m *Manager) InspectOMEMO(ctx context.Context, a domain.Account, peer strin
 func (m *Manager) DecideOMEMO(_ context.Context, a domain.Account, peer string, choice application.OmemoDecision) error {
 	d, err := m.accountDevice(a.ID)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) && m.omemoPerChat && choice.Action == "encrypt" && peer != a.Address && choice.Device == 0 && choice.Fingerprint == "" {
+			return m.activateChat(a, peer, false)
+		}
 		return application.ErrProtocolUnavailable
 	}
 	switch choice.Action {

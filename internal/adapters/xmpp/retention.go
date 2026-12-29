@@ -65,7 +65,7 @@ func (m *Manager) recoverDirectArchives(ctx context.Context, host application.Hi
 		return err
 	}
 	var plaintext map[string]bool
-	if e.omemoDevice != nil {
+	if e.omemoDevice != nil && !m.omemoPerChat {
 		plaintext, err = e.omemoDevice.PlaintextPeers()
 		if err != nil {
 			return err

@@ -20,6 +20,13 @@ type PublicDevice struct {
 	Verified, Active bool
 }
 
+func (s *state) encryptedPeer(peer string) bool {
+	if s.PerChat {
+		return s.EncryptedPeers[peer]
+	}
+	return !s.PlainPeers[peer]
+}
+
 func (d *Device) DevicesFor(peer string) ([]PublicDevice, bool, error) {
 	s, err := d.read()
 	if err != nil {
@@ -48,14 +55,14 @@ func (d *Device) DevicesFor(peer string) ([]PublicDevice, bool, error) {
 		out = append(out, d)
 	}
 	slices.SortFunc(out, func(a, b PublicDevice) int { return int(a.ID) - int(b.ID) })
-	return out, !s.PlainPeers[peer], nil
+	return out, s.encryptedPeer(peer), nil
 }
 func (d *Device) RequiresEncryption(peer string) (bool, error) {
 	s, err := d.read()
 	if err != nil {
 		return false, err
 	}
-	return !s.PlainPeers[peer], nil
+	return s.encryptedPeer(peer), nil
 }
 
 func (d *Device) PlaintextPeers() (map[string]bool, error) {
@@ -76,7 +83,7 @@ func (d *Device) WithPlaintextPeer(ctx context.Context, peer string, accept func
 	}
 	defer func() { _ = lock.Close() }()
 	s, err := d.read()
-	if err != nil || !s.PlainPeers[peer] {
+	if err != nil || s.encryptedPeer(peer) {
 		return false, err
 	}
 	return true, accept()
@@ -84,6 +91,17 @@ func (d *Device) WithPlaintextPeer(ctx context.Context, peer string, accept func
 
 func (d *Device) SetEncryption(peer string, enabled bool) error {
 	return d.update(func(s *state) error {
+		if s.PerChat {
+			if enabled {
+				if s.EncryptedPeers == nil {
+					s.EncryptedPeers = map[string]bool{}
+				}
+				s.EncryptedPeers[peer] = true
+			} else {
+				delete(s.EncryptedPeers, peer)
+			}
+			return nil
+		}
 		if enabled {
 			delete(s.PlainPeers, peer)
 		} else {

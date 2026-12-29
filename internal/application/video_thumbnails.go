@@ -49,7 +49,7 @@ func suppliedThumbnail(item domain.SharedContentItem) string {
 }
 func (e *Engine) canGenerateThumbnail(item domain.SharedContentItem) bool {
 	_, provided := e.previewFetcher.(SuppliedThumbnailFetcher)
-	return e.mediaFiles != nil && provided && suppliedThumbnail(item) != ""
+	return !e.OMEMOProfileActive() && e.mediaFiles != nil && provided && suppliedThumbnail(item) != ""
 }
 
 func (e *Engine) videoThumbnailItem(ctx context.Context, id domain.ID) (domain.SharedContentItem, error) {

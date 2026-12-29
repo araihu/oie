@@ -28,6 +28,8 @@ func (v view) omemoHref(account, chat string) string {
 	q := url.Values{"account": {account}, "lang": {v.Locale}}
 	if chat != "" {
 		q.Set("chat", chat)
+	} else if v.OmemoReturnChat != "" {
+		q.Set("returnChat", v.OmemoReturnChat)
 	}
 	return "/ui/omemo?" + q.Encode()
 }
@@ -127,6 +129,10 @@ func uploadedTrustURI(r *http.Request) (string, error) {
 	}
 	return result.GetText(), nil
 }
+func offersOMEMO(e *engineapi.Engine) bool {
+	return e.OmemoAvailable != nil && *e.OmemoAvailable || e.OmemoEnabled != nil && *e.OmemoEnabled
+}
+
 func (s *Server) omemoPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != "GET" && r.Method != "POST" {
@@ -142,11 +148,16 @@ func (s *Server) omemoPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	v.OmemoReturnChat = chat
+	if chat == "" && validOperationKey(r.URL.Query().Get("returnChat")) {
+		v.OmemoReturnChat = r.URL.Query().Get("returnChat")
+	}
 	engine, err := s.client.GetEngineWithResponse(ctx)
-	if err != nil || engine.JSON200 == nil || engine.JSON200.OmemoEnabled == nil || !*engine.JSON200.OmemoEnabled {
+	if err != nil || engine.JSON200 == nil || !offersOMEMO(engine.JSON200) {
 		http.Error(w, v.Text.OmemoUnavailable, http.StatusServiceUnavailable)
 		return
 	}
+	v.OmemoFirstUse = engine.JSON200.OmemoEnabled == nil || !*engine.JSON200.OmemoEnabled
 	v.EngineID = engine.JSON200.Id
 	v.Role = engine.JSON200.Role
 	var peer *string
@@ -196,10 +207,10 @@ func (s *Server) omemoPage(w http.ResponseWriter, r *http.Request) {
 			value, err := uploadedTrustURI(r)
 			d, ok := candidateDevice(value, state)
 			if err != nil || !ok {
-				http.Error(w, v.Text.OmemoMismatch, http.StatusBadRequest)
-				return
+				v.OmemoError = v.Text.OmemoMismatch
+			} else {
+				preview = &d
 			}
-			preview = &d
 		} else {
 			body := engineapi.OmemoDecision{Action: engineapi.OmemoDecisionAction(action)}
 			switch action {
@@ -239,6 +250,9 @@ func (s *Server) omemoPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if v.OmemoError != "" {
+		w.WriteHeader(http.StatusBadRequest)
+	}
 	if err := omemoSettingsPage(v, state, account, chat, preview).Render(ctx, w); err != nil {
 		return
 	}

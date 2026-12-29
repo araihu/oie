@@ -34,7 +34,7 @@ func infoEntry(v view, kind, label string, symbol templ.Component) templ.Compone
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
 		screen := "shared"
-		if kind == "stars" || kind == "participants" || kind == "retention" || kind == "read-receipts" || kind == "preferences" || kind == "connection" {
+		if kind == "stars" || kind == "participants" || kind == "retention" || kind == "read-receipts" || kind == "preferences" || kind == "connection" || kind == "omemo" {
 			screen = kind
 		}
 		templ_7745c5c3_Var2 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {

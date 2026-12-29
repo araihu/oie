@@ -59,7 +59,7 @@ func InspectIdentity(src io.Reader, password string) (IdentityInfo, error) {
 
 // RestoreIdentity retains only the long-term identity. Regenerating prekeys
 // and negotiating new sessions avoids rewinding a live or archived ratchet.
-func RestoreIdentity(src io.Reader, password, path, address, confirmed string) error {
+func RestoreIdentity(src io.Reader, password, path, address, confirmed string, perChat bool) error {
 	a, err := unlockIdentity(src, password)
 	if err != nil {
 		return err
@@ -84,7 +84,7 @@ func RestoreIdentity(src io.Reader, password, path, address, confirmed string) e
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	s := &state{Version: 1, DeviceID: a.DeviceID, Secret: a.Secret, NextPreKey: 1, PreKeys: map[uint32][]byte{}, Sessions: map[string][]byte{}, Verified: map[string]string{}}
+	s := &state{PerChat: perChat, Version: 1, DeviceID: a.DeviceID, Secret: a.Secret, NextPreKey: 1, PreKeys: map[uint32][]byte{}, Sessions: map[string][]byte{}, Verified: map[string]string{}}
 	signed, err := keyhelper.GenerateSignedPreKey(s.GetIdentityKeyPair(), 1, serializer.SignedPreKeyRecord)
 	if err != nil {
 		return err

@@ -55,6 +55,13 @@ case "read-receipts":
     @readReceiptsRegion(v,v.Selected.Id,readReceiptsView{Loading:true})
   }
 </section>
+case "omemo":
+<section class="oie-drawer-page oie-omemo-drawer">
+  @infoBack(v)
+  if v.OmemoEnabled && !v.Preview && v.requestKind()=="" {
+    <iframe title={v.Text.OmemoTitle} src={templ.URL(v.omemoHref(v.Selected.AccountId,v.Selected.Id))}></iframe>
+  }
+</section>
 case "connection":
 <section class="oie-drawer-page">
   @infoBack(v)
@@ -132,8 +139,8 @@ default:
       @infoEntry(v,"preferences",v.Text.DrawerConversationPreferences,glyph(heroicons.Icon16SolidCog6Tooth))
     }
     @infoEntry(v,"connection",v.Text.InfoConnection,glyph(heroicons.Icon16SolidInformationCircle))
-    if v.OmemoEnabled && (v.Selected.Kind=="direct" || v.Selected.Kind=="room") {
-      <a class="oie-info-entry" target="_blank" rel="noopener" href={templ.SafeURL(v.omemoHref(v.Selected.AccountId,v.Selected.Id))}>{v.Text.OmemoTitle}</a>
+    if v.OmemoEnabled && !v.Preview && v.requestKind()=="" && (v.Selected.Kind=="direct" || v.Selected.Kind=="room") {
+      @infoEntry(v,"omemo",v.Text.OmemoTitle,glyph(heroicons.Icon16SolidLockClosed))
     }
   }
   @infoGroup("info-messages-heading",v.Text.SearchMessagesGroup) {

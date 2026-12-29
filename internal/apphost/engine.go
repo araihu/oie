@@ -3,7 +3,6 @@ package apphost
 import (
 	"context"
 	"crypto/x509"
-	"github.com/araihu/oie/internal/adapters/xmpp/omemo"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -16,6 +15,7 @@ import (
 	"github.com/araihu/oie/internal/adapters/previewfetch"
 	"github.com/araihu/oie/internal/adapters/sqlite"
 	xmpadapter "github.com/araihu/oie/internal/adapters/xmpp"
+	"github.com/araihu/oie/internal/adapters/xmpp/omemo"
 	"github.com/araihu/oie/internal/application"
 	"github.com/araihu/oie/internal/diagnostics"
 	"github.com/araihu/oie/internal/domain"
@@ -99,11 +99,17 @@ func (h *engineHost) start() (_ *engineInstance, err error) {
 	}
 	engine.SetDownloadFiles(downloads)
 	instance.protocols = xmpadapter.New(filepath.Join(dir, "private", "connections"), h.roots)
-	if protected {
+	perChat, err := omemo.ChatProfile(omemo.ProfileDir(dir))
+	if err != nil {
+		return nil, err
+	}
+	if protected && !perChat {
 		instance.protocols.EnableOMEMO(omemo.ProfileDir(dir))
-		if err := instance.protocols.SetPrivateOMEMOUploadOrigin(h.cfg.PrivateOMEMOUploadOrigin); err != nil {
-			return nil, err
-		}
+	} else {
+		instance.protocols.EnableChatOMEMO(omemo.ProfileDir(dir), protected)
+	}
+	if err := instance.protocols.SetPrivateOMEMOUploadOrigin(h.cfg.PrivateOMEMOUploadOrigin); err != nil {
+		return nil, err
 	}
 	instance.protocols.SetDiagnostics(h.cfg.Diagnostics)
 	engine.SetProtocols(instance.protocols)

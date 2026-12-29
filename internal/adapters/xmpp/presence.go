@@ -237,7 +237,7 @@ func (m *Manager) applyPresence(ctx context.Context, e *entry, s *mx.Session) er
 	if e.presenceShow == show {
 		return nil
 	}
-	err = s.Send(ctx, stanza.Presence{Type: stanza.AvailablePresence}.Wrap(presencePayload(show, m.omemoDir != "")))
+	err = s.Send(ctx, stanza.Presence{Type: stanza.AvailablePresence}.Wrap(presencePayload(show, e.omemoDevice != nil)))
 	if err == nil {
 		e.presenceShow = show
 	}

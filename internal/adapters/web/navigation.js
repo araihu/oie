@@ -337,7 +337,7 @@
   if(latest&&sameChat&&document.getElementById('message-timeline'))return 'message-timeline';
   const localInfo=node?.closest('#chat-info-content');
   const detailsHistory=!node&&(params.get('open')==='details'||current.get('open')==='details')&&sameRoute(url,['open','infoView','infoType','infoQuery','infoCursor','infoFocus','chat']);
-  if(sameChat&&(params.get('open')==='details'&&localInfo||detailsHistory))return 'chat-info-content';
+  if(sameChat&&(params.get('open')==='details'&&(localInfo||node?.hasAttribute('data-open-chat-omemo'))||detailsHistory))return 'chat-info-content';
   if(document.getElementById('account-workspace')&&(params.get('open')==='accounts'||!node&&current.get('open')==='accounts'&&!params.has('open'))&&sameRoute(url,['open','accountPage','managedAccount','accountFocus','contactCursor']))return 'account-workspace';
   if(sameChat&&document.getElementById('schedule-editor')&&params.get('editSchedule')!==current.get('editSchedule')&&sameRoute(url,['editSchedule','open']))return 'schedule-editor';
   if(document.getElementById('scheduled-results')&&params.get('section')==='scheduled'&&(!node||node.matches('[data-agenda-next]'))&&sameRoute(url,['scheduleCursor','scheduleConversation'])){
@@ -874,7 +874,7 @@
   }
   else if(root.id==='chat-info-content'){
    window.Alpine?.initTree(root);
-   if(ctx?.oieHistory){
+   if(ctx?.oieHistory||ctx?.sourceElement?.hasAttribute('data-open-chat-omemo')){
     const open=new URL(location.href).searchParams.get('open')==='details';
     window.dispatchEvent(new CustomEvent(open?'drawer:open':'drawer:close',{detail:{id:'details'}}));
    }

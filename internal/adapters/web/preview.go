@@ -44,7 +44,7 @@ func (v *view) configureWorkspace(r *http.Request) {
 		}
 	}
 	v.InfoView = q.Get("infoView")
-	if v.InfoView != "shared" && v.InfoView != "stars" && v.InfoView != "participants" && v.InfoView != "retention" && v.InfoView != "read-receipts" && v.InfoView != "preferences" && v.InfoView != "connection" {
+	if v.InfoView != "shared" && v.InfoView != "stars" && v.InfoView != "participants" && v.InfoView != "retention" && v.InfoView != "read-receipts" && v.InfoView != "preferences" && v.InfoView != "connection" && v.InfoView != "omemo" {
 		v.InfoView = ""
 	}
 	v.InfoType = q.Get("infoType")

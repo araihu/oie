@@ -112,19 +112,21 @@ func (m *Manager) captureArchive(e *entry, outer stanza.Message, r *archiveResul
 		q.FirstAt, q.FirstID = at.UTC(), r.ID
 	}
 	q.LastAt, q.LastID = at.UTC(), r.ID
-	if e.omemoDevice != nil && q.Scope == e.account.Address {
-		if q.RecoverOMEMO {
-			record, ok := archiveOMEMO(e.account, r, at)
-			if ok && (q.With == "" || record.in.Address == q.With) {
-				q.Bytes += record.size
-				if q.Bytes > 8<<20 {
-					q.Err = errArchive
-				} else {
-					q.OMEMO = append(q.OMEMO, record)
-				}
-				return nil
+	if e.omemoDevice != nil && q.Scope == e.account.Address && q.RecoverOMEMO {
+		record, ok := archiveOMEMO(e.account, r, at)
+		if ok && (q.With == "" || record.in.Address == q.With) {
+			q.Bytes += record.size
+			if q.Bytes > 8<<20 {
+				q.Err = errArchive
+			} else {
+				q.OMEMO = append(q.OMEMO, record)
 			}
+			return nil
 		}
+	}
+	// Legacy encrypted profiles admit plaintext only on an explicitly scoped query.
+	// Chat-activated accounts also recover ordinary conversations during discovery.
+	if e.omemoDevice != nil && (!m.omemoPerChat || q.ConfirmRetractionID != "") && q.Scope == e.account.Address {
 		msg := r.Forwarded.Message
 		if msg == nil || q.With == "" ||
 			msg.Type != "" && msg.Type != stanza.ChatMessage && msg.Type != stanza.NormalMessage {
@@ -170,6 +172,24 @@ func (m *Manager) captureArchive(e *entry, outer stanza.Message, r *archiveResul
 	}
 	if !ok {
 		return nil
+	}
+	if m.omemoPerChat && e.omemoDevice != nil && q.Scope == e.account.Address {
+		peer := in.Address
+		kind := in.Kind
+		if in.Reaction != nil {
+			peer, kind = in.Reaction.Address, in.Reaction.Kind
+		}
+		if kind != "direct" || q.With != "" && q.With != peer {
+			return nil
+		}
+		required, err := e.omemoDevice.RequiresEncryption(peer)
+		if err != nil {
+			q.Err = err
+			return nil
+		}
+		if required {
+			return nil
+		}
 	}
 	if in.Reaction != nil && in.Reaction.Kind == "room" && q.OwnReactionActor == "" {
 		includeDeferredReaction(&q.Deferred, at)

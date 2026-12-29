@@ -75,7 +75,7 @@ func (e *Engine) DraftLinkPreview(ctx context.Context, address string) (PreviewM
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
 		return PreviewMetadata{}, ErrInvalid
 	}
-	if e.previewFetcher == nil {
+	if e.OMEMOProfileActive() || e.previewFetcher == nil {
 		return PreviewMetadata{}, ErrProtocolUnavailable
 	}
 	if knownNonPreviewFile(address) {
@@ -270,7 +270,7 @@ func (e *Engine) Preview(ctx context.Context, id domain.ID) (domain.MessagePrevi
 // RefreshPreview queues fresh metadata without mutating source text or fetching
 // an original. A persisted flag coalesces retries and survives engine restart.
 func (e *Engine) RefreshPreview(ctx context.Context, id domain.ID) (domain.MessagePreview, error) {
-	if _, ok := e.previewFetcher.(PreviewCacheInvalidator); !ok || e.mediaFiles == nil {
+	if _, ok := e.previewFetcher.(PreviewCacheInvalidator); !ok || e.OMEMOProfileActive() || e.mediaFiles == nil {
 		return domain.MessagePreview{}, ErrProtocolUnavailable
 	}
 	r, err := e.previewRepo()
@@ -337,7 +337,7 @@ func (e *Engine) DownloadPreviewForDevice(ctx context.Context, id, device domain
 	if err != nil {
 		return domain.MessagePreview{}, err
 	}
-	if e.previewFetcher == nil || e.mediaFiles == nil {
+	if e.OMEMOProfileActive() || e.previewFetcher == nil || e.mediaFiles == nil {
 		return domain.MessagePreview{}, ErrProtocolUnavailable
 	}
 	for i := 0; i < 5; i++ {
@@ -450,6 +450,10 @@ func (e *Engine) runPreviews(ctx context.Context) error {
 		jobs, err := r.PreviewJobs(ctx, e.now().UTC().Add(-30*time.Minute), 1)
 		if err != nil {
 			return err
+		}
+		if e.OMEMOProfileActive() {
+			<-ctx.Done()
+			return nil
 		}
 		if len(jobs) > 0 {
 			if err = e.processPreview(ctx, r, jobs[0]); err != nil && !errors.Is(err, ErrStateConflict) {
