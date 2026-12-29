@@ -84,5 +84,6 @@ window.OieRuntime.register('typing', life => {
   life.on(window, 'pagehide', leave);
   life.cleanup(leave);
   life.interval(observe, 3500);
-  observe();
+  // Check visibility after the timeline and composer have been positioned.
+  life.raf(observe);
 });
