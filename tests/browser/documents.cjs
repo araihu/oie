@@ -333,10 +333,11 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
     await phone.keyboard.press('Escape');
     await attachment.waitFor({state:'hidden'});
     assert(await viewer(phone).isVisible());
-    assert(await download.evaluate(link => link === document.activeElement));
+    // The native close event is dispatched after the dialog becomes hidden.
+    await until(() => download.evaluate(link => link === document.activeElement), 'File viewer returns focus to the download link');
     assert(await phone.locator('#details-body').isVisible(), 'Escape preserves the underlying details drawer');
     await close(phone);
-    assert(await opener.evaluate(button => button === document.activeElement));
+    await until(() => opener.evaluate(button => button === document.activeElement), 'Document viewer returns focus to the shared card');
     const cardMenu = phone.locator('#info-shared-results [data-shared-actions="' + good + '"]');
     const trigger = cardMenu.locator('[data-shared-menu-trigger]');
     await trigger.click();
@@ -356,7 +357,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
     assert(await phone.evaluate(() => window.bodyFocusedWhenOpeningFile), 'Touch opened the file without focus on the card menu');
     await attachment.getByRole('button', {name:'Fechar'}).click();
     await attachment.waitFor({state:'hidden'});
-    assert(await trigger.evaluate(button => button === document.activeElement), 'File viewer returns focus to the shared card menu');
+    await until(() => trigger.evaluate(button => button === document.activeElement), 'File viewer returns focus to the shared card menu');
    } finally {
     await mobile.close();
    }
