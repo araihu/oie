@@ -640,6 +640,48 @@ func (q *Queries) ListMessagesAfter(ctx context.Context, arg ListMessagesAfterPa
 	return items, nil
 }
 
+const listPlainTimelineIDs = `-- name: ListPlainTimelineIDs :many
+SELECT m.id FROM messages m JOIN conversations c ON c.id=m.conversation_id
+WHERE m.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+AND NOT EXISTS (SELECT 1 FROM message_canonical_aliases WHERE alias_id=m.id)
+AND NOT EXISTS (SELECT 1 FROM message_canonical_aliases WHERE canonical_id=m.id)
+AND NOT EXISTS (SELECT 1 FROM message_content_heads WHERE canonical_id=m.id)
+AND NOT EXISTS (SELECT 1 FROM message_replies WHERE message_id=m.id)
+AND NOT EXISTS (SELECT 1 FROM retained_message_retractions
+                WHERE source_id=m.id AND EXISTS (SELECT 1 FROM message_retractions))
+AND NOT EXISTS (
+    SELECT 1 FROM message_references r
+    JOIN room_message_moderation rm ON rm.account_id=m.account_id
+        AND rm.room_address=c.address AND rm.stanza_id=r.remote_id
+    WHERE r.message_id=m.id AND r.scope='room:'||c.address
+)
+`
+
+// Only skip the canonical projection when this snapshot has no evidence
+// of edits, aliases, withdrawals, room moderation or reply metadata.
+func (q *Queries) ListPlainTimelineIDs(ctx context.Context, messageIds string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listPlainTimelineIDs, messageIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pendingMessages = `-- name: PendingMessages :many
 SELECT m.id, m.revision_id, m.account_id, m.conversation_id, m.provider_id, m.is_own, m.state, m.payload, m.created_at_ms, m.timeline_at_ms, m.submitted_at_ms FROM outbox o JOIN messages m ON o.message_id=m.id WHERE o.state='queued' AND o.next_attempt_at<=? ORDER BY o.next_attempt_at,m.id LIMIT 100
 `

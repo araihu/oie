@@ -80,6 +80,24 @@ SELECT EXISTS (
           json_extract(r.payload,'$.WireBodySHA256'), CAST(sqlc.arg(wire_body) AS TEXT))=1
       AND oie_wire_mentions_match(r.payload, CAST(sqlc.arg(observed_mentions) AS TEXT), CAST(sqlc.arg(observed_mention_digest) AS TEXT))=1
 );
+-- name: ListPlainTimelineIDs :many
+-- Only skip the canonical projection when this snapshot has no evidence
+-- of edits, aliases, withdrawals, room moderation or reply metadata.
+SELECT m.id FROM messages m JOIN conversations c ON c.id=m.conversation_id
+WHERE m.id IN (SELECT value FROM json_each(CAST(sqlc.arg(message_ids) AS TEXT)))
+AND NOT EXISTS (SELECT 1 FROM message_canonical_aliases WHERE alias_id=m.id)
+AND NOT EXISTS (SELECT 1 FROM message_canonical_aliases WHERE canonical_id=m.id)
+AND NOT EXISTS (SELECT 1 FROM message_content_heads WHERE canonical_id=m.id)
+AND NOT EXISTS (SELECT 1 FROM message_replies WHERE message_id=m.id)
+AND NOT EXISTS (SELECT 1 FROM retained_message_retractions
+                WHERE source_id=m.id AND EXISTS (SELECT 1 FROM message_retractions))
+AND NOT EXISTS (
+    SELECT 1 FROM message_references r
+    JOIN room_message_moderation rm ON rm.account_id=m.account_id
+        AND rm.room_address=c.address AND rm.stanza_id=r.remote_id
+    WHERE r.message_id=m.id AND r.scope='room:'||c.address
+);
+
 -- name: ListMessages :many
 SELECT m.* FROM messages AS m WHERE m.conversation_id=sqlc.arg(page_conversation_id)
 AND EXISTS (SELECT 1 FROM conversations c WHERE c.id=m.conversation_id AND json_extract(c.payload,'$.Request') IS NULL)

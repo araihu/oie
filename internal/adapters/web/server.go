@@ -1314,16 +1314,16 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 		v.RefreshRow = r.Header.Get("X-Oie-Inbox-Row")
 	}
 	if infoOnly && v.InfoView == "participants" {
-		s.loadConversation(ctx, r, v, true, false, true, editor)
+		s.loadConversation(ctx, r, v, true, false, true, editor, nil)
 		return
 	}
-	limit := 100
-	accounts, err := s.client.ListAccountsWithResponse(ctx, &engineapi.ListAccountsParams{Limit: &limit}, editor)
-	if err != nil || accounts.JSON200 == nil {
-		v.Unavailable = true
+	chatSection := v.Section == "chats" || v.Section == "archived"
+	initialInbox := chatSection && r.URL.Path == "/" && fragment == ""
+	explicitChat := chatSection && fragment == "conversation" && v.ChatID != ""
+	conversation, ok := s.loadNavigationReads(ctx, v, initialInbox, explicitChat, editor)
+	if !ok {
 		return
 	}
-	v.setAccounts(accounts.JSON200.Items)
 	if v.RefreshInbox {
 		var reads sync.WaitGroup
 		var unread map[string]int
@@ -1398,14 +1398,44 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	if reuseOnNavigation && !explicitSelection {
 		v.CachedInboxFirst = first
 	}
-	if !paneOnly && !v.ReuseInbox && !s.loadInbox(ctx, v, editor) {
+	if !initialInbox && !paneOnly && !v.ReuseInbox && !s.loadInbox(ctx, v, editor) {
 		return
 	}
 	if listOnly {
 		return
 	}
-	s.loadConversation(ctx, r, v, paneOnly, editorOnly, infoOnly, editor)
+	s.loadConversation(ctx, r, v, paneOnly, editorOnly, infoOnly, editor, conversation)
 	s.loadScheduleEdit(ctx, v, r.URL.Query().Get("editSchedule"))
+}
+
+// Start these reads after the engine cursor so replay covers changes during
+// navigation. The conversation determines ownership and the message window.
+func (s *Server) loadNavigationReads(ctx context.Context, v *view, initialInbox, explicitChat bool, editor engineapi.RequestEditorFn) (*engineapi.GetConversationResponse, bool) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var reads sync.WaitGroup
+	var conversation *engineapi.GetConversationResponse
+	var conversationErr error
+	inboxOK := true
+	if initialInbox {
+		reads.Go(func() { inboxOK = s.loadInbox(ctx, v, editor) })
+	} else if explicitChat {
+		reads.Go(func() {
+			conversation, conversationErr = s.client.GetConversationWithResponse(ctx, v.ChatID, editor)
+		})
+	}
+	limit := 100
+	accounts, err := s.client.ListAccountsWithResponse(ctx, &engineapi.ListAccountsParams{Limit: &limit}, editor)
+	if err != nil || accounts.JSON200 == nil {
+		cancel()
+	}
+	reads.Wait()
+	if err != nil || accounts.JSON200 == nil || conversationErr != nil {
+		v.Unavailable = true
+		return nil, false
+	}
+	v.setAccounts(accounts.JSON200.Items)
+	return conversation, inboxOK
 }
 
 // Fetch independent account summaries with bounded concurrency. Publish in
@@ -1512,7 +1542,7 @@ func (s *Server) loadInbox(ctx context.Context, v *view, editors ...engineapi.Re
 	return true
 }
 
-func (s *Server) loadConversation(ctx context.Context, r *http.Request, v *view, paneOnly, editorOnly, infoOnly bool, editor engineapi.RequestEditorFn) {
+func (s *Server) loadConversation(ctx context.Context, r *http.Request, v *view, paneOnly, editorOnly, infoOnly bool, editor engineapi.RequestEditorFn, conversation *engineapi.GetConversationResponse) {
 	selected := v.ChatID
 	fromCache := false
 	if selected == "" && !v.InboxOnly {
@@ -1526,10 +1556,13 @@ func (s *Server) loadConversation(ctx context.Context, r *http.Request, v *view,
 	if selected == "" {
 		return
 	}
-	conversation, err := s.client.GetConversationWithResponse(ctx, selected, editor)
-	if err != nil {
-		v.Unavailable = true
-		return
+	if conversation == nil {
+		var err error
+		conversation, err = s.client.GetConversationWithResponse(ctx, selected, editor)
+		if err != nil {
+			v.Unavailable = true
+			return
+		}
 	}
 	c := conversation.JSON200
 	if fromCache && (removedConversation(c) || (c == nil && (conversation.StatusCode() == 400 || conversation.StatusCode() == 404)) ||
@@ -1538,7 +1571,7 @@ func (s *Server) loadConversation(ctx context.Context, r *http.Request, v *view,
 			v.Filter == "groups" && c.Kind != "room"))) {
 		v.ReuseInbox = false
 		if s.loadInbox(ctx, v, editor) {
-			s.loadConversation(ctx, r, v, paneOnly, editorOnly, infoOnly, editor)
+			s.loadConversation(ctx, r, v, paneOnly, editorOnly, infoOnly, editor, nil)
 		}
 		return
 	}
@@ -1559,9 +1592,9 @@ func (s *Server) loadConversation(ctx context.Context, r *http.Request, v *view,
 		v.ConversationFilters.Sender = ""
 	}
 	v.ChatID = selected
-	latestPane := paneOnly && r.URL.Path == "/" && r.Header.Get("X-Oie-Fragment") == "conversation" &&
+	latestPane := r.URL.Path == "/" && (!paneOnly || r.Header.Get("X-Oie-Fragment") == "conversation") &&
 		v.PagePresentationSupported && !v.Preview && v.requestKind() == "" && c.UnreadCount == 0 &&
-		v.FocusMessage == "" && v.InfoView == "" && v.TimelineCursor == ""
+		v.FocusMessage == "" && v.InfoView == "" && v.TimelineCursor == "" && v.CapabilityEvidence == nil
 	if latestPane && s.loadLatestPane(ctx, v, editor) {
 		return
 	}

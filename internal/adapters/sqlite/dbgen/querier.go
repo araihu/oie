@@ -215,6 +215,9 @@ type Querier interface {
 	// A page can establish an empty reaction state in bulk. Leave messages with
 	// aliases, projection changes or reaction evidence to the canonical resolver.
 	ListPlainReactionSources(ctx context.Context, arg ListPlainReactionSourcesParams) ([]Message, error)
+	// Only skip the canonical projection when this snapshot has no evidence
+	// of edits, aliases, withdrawals, room moderation or reply metadata.
+	ListPlainTimelineIDs(ctx context.Context, messageIds string) ([]string, error)
 	ListPreviewSources(ctx context.Context, messageIds string) ([]ListPreviewSourcesRow, error)
 	ListRecoveredSendRevisions(ctx context.Context, messageID string) ([]RecoveredSendRevision, error)
 	ListRecoveredSends(ctx context.Context) ([]ListRecoveredSendsRow, error)
