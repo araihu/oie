@@ -381,7 +381,7 @@ version=v0.0.1-rc.1
 gh release download "$version" --repo araihu/oie --dir "dist/$version/assets" \
   --pattern SHA256SUMS --pattern 'oie_*_darwin_arm64*.tar.gz' --pattern 'oie_*_linux_amd64*.tar.gz'
 mkdir -p bin
-GOBIN="$PWD/bin" GOWORK=off go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+GOBIN="$PWD/bin" GOWORK=off go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
 python3 scripts/package-distribution.py --version "$version" \
   --assets "dist/$version/assets" --output "dist/packages/$version" --nfpm "$PWD/bin/nfpm"
 ```

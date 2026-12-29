@@ -1,4 +1,4 @@
-// Command ci runs the Dagger graph without the interactive CLI frontend.
+// Command ci runs the Oiê verification and packaging graphs.
 package main
 
 import (
@@ -16,22 +16,24 @@ import (
 	"time"
 
 	"dagger.io/dagger"
-	engineclient "github.com/dagger/dagger/engine/client"
+	"dagger.io/dagger/core"
 )
 
 const (
-	ciModes       = "all|checks|build|race|race-core|race-restore|desktop|browser-consumer|browser-integration|release"
-	daggerVersion = "v0.21.9"
-	daggerImage   = "registry.dagger.io/engine:v0.21.9@sha256:3c4e0cedaea400d7e30155e050f94910ea5f381b6f5942dd2172382657628cb4"
-	goImage       = "golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea"
-	dockerImage   = "docker:28-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d"
-	xmppImage     = "prosodyim/prosody:13.0@sha256:c54842dec520463e3557a2d26df3312338003feb4cc943afa92d287a30c02b58"
-	nodeImage     = "node:24.19.0-bookworm-slim@sha256:3638d9a6fe4030bd716be989438248074489337ba3275657f93595428be4fc03"
-	desktopImage  = "ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852"
+	ciModes      = "all|checks|build|race|race-core|race-restore|desktop|browser-consumer|browser-integration|release"
+	daggerImage  = "registry.dagger.io/engine:v1.0.0@sha256:9d95178c4495e08fa68a55cab610ff35a855cca13a19c3a77f3628c2ceb96da9"
+	goImage      = "golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea"
+	dockerImage  = "docker:28-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d"
+	xmppImage    = "prosodyim/prosody:13.0@sha256:c54842dec520463e3557a2d26df3312338003feb4cc943afa92d287a30c02b58"
+	nodeImage    = "node:24.19.0-bookworm-slim@sha256:3638d9a6fe4030bd716be989438248074489337ba3275657f93595428be4fc03"
+	desktopImage = "ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852"
 )
 
+// Keep CI commands outside the engine session, including commands from PR sources.
+var isolatedExec = core.ContainerWithExecOpts{DisableDaggerInDagger: true}
+
 type runner struct {
-	client *dagger.Client
+	client *core.Query
 	logs   string
 	output io.Writer
 }
@@ -81,31 +83,27 @@ func run(ctx context.Context, mode, source, artifacts string) (err error) {
 	if err = os.MkdirAll(artifacts, 0700); err != nil {
 		return err
 	}
-	// The CLI subscribes to engine telemetry even in silent session mode. Its
-	// forwarded HTTP/2 streams can stall completed queries and shutdown. Use
-	// Dagger's public engine client directly, without telemetry subscriptions.
-	engine, err := engineclient.Connect(ctx, connectionParams(os.Getenv("_EXPERIMENTAL_DAGGER_RUNNER_HOST")))
-	if err != nil {
-		return fmt.Errorf("connect to Dagger: %w", err)
-	}
-	defer func() { err = errors.Join(err, engine.Close()) }()
-	client, err := dagger.Connect(ctx, dagger.WithConn(engineclient.EngineConn(engine)))
+	host := engineHost(os.Getenv("DAGGER_ENGINE"), os.Getenv("_EXPERIMENTAL_DAGGER_RUNNER_HOST"))
+	client, err := dagger.Connect(ctx, dagger.WithEnvironmentVariable("DAGGER_ENGINE", host))
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, client.Close()) }()
-	r := runner{client: client, logs: artifacts, output: os.Stderr}
+	r := runner{client: core.NewQuery(client), logs: artifacts, output: os.Stderr}
 	return r.pipeline(ctx, mode, source)
 }
 
-func connectionParams(host string) engineclient.Params {
-	if host == "" {
-		host = "image://" + daggerImage
+func engineHost(configured, legacy string) string {
+	if configured != "" {
+		return configured
 	}
-	return engineclient.Params{RunnerHost: host, Version: daggerVersion}
+	if legacy != "" {
+		return legacy
+	}
+	return "image+docker://" + daggerImage
 }
 
-func (r runner) stage(ctx context.Context, name string, container *dagger.Container) (*dagger.Container, error) {
+func (r runner) stage(ctx context.Context, name string, container *core.Container) (*core.Container, error) {
 	start := time.Now()
 	fmt.Fprintf(r.output, "[ci] %s started\n", name)
 	done := make(chan struct{})
@@ -175,7 +173,7 @@ func (r runner) pipeline(ctx context.Context, mode, sourcePath string) error {
 		if err != nil {
 			return err
 		}
-		base, err = r.stage(ctx, "setup", base.WithExec([]string{"vacuum", "version"}))
+		base, err = r.stage(ctx, "setup", base.WithExec([]string{"vacuum", "version"}, isolatedExec))
 		if err != nil {
 			return err
 		}
@@ -187,7 +185,7 @@ func (r runner) pipeline(ctx context.Context, mode, sourcePath string) error {
 	goContainer := base.WithDirectory("/src", source).WithWorkdir("/src").
 		WithFile("/usr/local/bin/docker", docker.File("/usr/local/bin/docker")).
 		WithDirectory("/usr/local/libexec/docker/cli-plugins", docker.Directory("/usr/local/libexec/docker/cli-plugins")).
-		WithMountedTemp(goScratch, dagger.ContainerWithMountedTempOpts{Size: 2 << 30}).
+		WithMountedTemp(goScratch, core.ContainerWithMountedTempOpts{Size: 2 << 30}).
 		WithEnvVariable("TMPDIR", goScratch).
 		// A cold toolchain build can exceed the test scratch mount capacity.
 		WithEnvVariable("GOTMPDIR", "/var/tmp").
@@ -196,10 +194,10 @@ func (r runner) pipeline(ctx context.Context, mode, sourcePath string) error {
 		WithEnvVariable("OIE_GO_TEST_EXEC", "env -u GOTMPDIR")
 	switch mode {
 	case "race", "race-core", "race-restore":
-		_, err := r.stage(ctx, mode, goContainer.WithExec([]string{"make", "test-" + mode}))
+		_, err := r.stage(ctx, mode, goContainer.WithExec([]string{"make", "test-" + mode}, isolatedExec))
 		return err
 	case "browser-consumer", "browser-integration":
-		built, err := r.stage(ctx, "build", goContainer.WithExec([]string{"make", "build"}))
+		built, err := r.stage(ctx, "build", goContainer.WithExec([]string{"make", "build"}, isolatedExec))
 		if err != nil {
 			return err
 		}
@@ -212,17 +210,17 @@ func (r runner) pipeline(ctx context.Context, mode, sourcePath string) error {
 		return r.browsers(ctx, mode, source, goContainer, built)
 	}
 
-	checked, err := r.stage(ctx, "checks", goContainer.WithExec([]string{"make", "check"}))
+	checked, err := r.stage(ctx, "checks", goContainer.WithExec([]string{"make", "check"}, isolatedExec))
 	if err != nil {
 		return err
 	}
 	if mode != "build" {
-		checked, err = r.stage(ctx, "race", checked.WithExec([]string{"make", "test-race"}))
+		checked, err = r.stage(ctx, "race", checked.WithExec([]string{"make", "test-race"}, isolatedExec))
 		if err != nil {
 			return err
 		}
 	}
-	checked, err = r.stage(ctx, "build", checked.WithExec([]string{"make", "build", "build-cli"}))
+	checked, err = r.stage(ctx, "build", checked.WithExec([]string{"make", "build", "build-cli"}, isolatedExec))
 	if err != nil {
 		return err
 	}
@@ -239,11 +237,11 @@ func (r runner) pipeline(ctx context.Context, mode, sourcePath string) error {
 	return r.browsers(ctx, mode, source, goContainer, checked)
 }
 
-func (r runner) buildMock(ctx context.Context, container *dagger.Container) (*dagger.Container, error) {
-	return r.stage(ctx, "mock-build", container.WithExec([]string{"go", "build", "-o", "bin/oie-mock", "./cmd/oie-mock"}))
+func (r runner) buildMock(ctx context.Context, container *core.Container) (*core.Container, error) {
+	return r.stage(ctx, "mock-build", container.WithExec([]string{"go", "build", "-o", "bin/oie-mock", "./cmd/oie-mock"}, isolatedExec))
 }
 
-func (r runner) integration(ctx context.Context, source *dagger.Directory, goContainer, browser *dagger.Container, runID string) (err error) {
+func (r runner) integration(ctx context.Context, source *core.Directory, goContainer, browser *core.Container, runID string) (err error) {
 	client := r.client
 	const browserFixtures = "OIE_XMPP_BROWSER_FIXTURES"
 	const startsDir = "/run/oie-ci-prosody"
@@ -254,8 +252,8 @@ func (r runner) integration(ctx context.Context, source *dagger.Directory, goCon
 		WithFile("/opt/oie/start.sh", source.File("dev/xmpp/start.sh")).
 		WithEnvVariable("OIE_CI_RUN_ID", runID).
 		WithEnvVariable(browserFixtures, "1").
-		WithExec([]string{"sed", "-i", "-e", `s/http_host = "localhost"/http_host = "xmpp"/`, "-e", `s|https://localhost:5281|https://xmpp:5281|`, "/etc/prosody/prosody.cfg.lua"}).
-		WithExec([]string{"sh", "-c", "mkdir -p /var/lib/prosody/certs && openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost,DNS:xmpp,IP:127.0.0.1 -keyout /var/lib/prosody/certs/localhost.key -out /var/lib/prosody/certs/localhost.crt"})
+		WithExec([]string{"sed", "-i", "-e", `s/http_host = "localhost"/http_host = "xmpp"/`, "-e", `s|https://localhost:5281|https://xmpp:5281|`, "/etc/prosody/prosody.cfg.lua"}, isolatedExec).
+		WithExec([]string{"sh", "-c", "mkdir -p /var/lib/prosody/certs && openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost,DNS:xmpp,IP:127.0.0.1 -keyout /var/lib/prosody/certs/localhost.key -out /var/lib/prosody/certs/localhost.crt"}, isolatedExec)
 	ca := prosody.File("/var/lib/prosody/certs/localhost.crt")
 	for _, port := range []int{80, 443, 5269, 5280, 5281, 5347} {
 		prosody = prosody.WithoutExposedPort(port)
@@ -263,7 +261,7 @@ func (r runner) integration(ctx context.Context, source *dagger.Directory, goCon
 	// The receipt lives outside the service filesystem so a restart is counted.
 	xmpp := prosody.WithExposedPort(5222).WithExposedPort(5281).
 		WithMountedCache(startsDir, starts).WithEnvVariable("OIE_CI_PROSODY_STARTS_FILE", startsFile).
-		AsService(dagger.ContainerAsServiceOpts{Args: []string{"sh", "-ec", `
+		AsService(core.ContainerAsServiceOpts{DisableDaggerInDagger: true, Args: []string{"sh", "-ec", `
 printf 'started\n' >> "$OIE_CI_PROSODY_STARTS_FILE"
 exec sh /opt/oie/start.sh
 `}})
@@ -286,7 +284,7 @@ exec sh /opt/oie/start.sh
 		WithExec([]string{"sh", "-ec", `
 python3 scripts/test-xmpp.py --host xmpp --ca-file "$OIE_XMPP_CA_FILE"
 exec go test -exec "$OIE_GO_TEST_EXEC" -race -count=1 -p 1 -v ./tests/xmpp ./tests/cli
-`})
+`}, isolatedExec)
 	if _, err := r.stage(ctx, "xmpp", integrated); err != nil {
 		return err
 	}
@@ -295,12 +293,12 @@ exec go test -exec "$OIE_GO_TEST_EXEC" -race -count=1 -p 1 -v ./tests/xmpp ./tes
 		WithMountedCache(startsDir, starts).WithEnvVariable("OIE_CI_PROSODY_STARTS_FILE", startsFile).
 		WithEnvVariable("OIE_XMPP_CA_FILE", "/tmp/xmpp-ca.crt").WithEnvVariable("OIE_XMPP_ENDPOINT", "xmpp:5222").
 		WithEnvVariable(browserFixtures, "1").
-		WithExec([]string{"sh", "-c", browserCommand, "sh", "integration", "ci.log"}, dagger.ContainerWithExecOpts{Expect: dagger.ReturnTypeAny})
+		WithExec([]string{"sh", "-c", browserCommand, "sh", "integration", "ci.log"}, core.ContainerWithExecOpts{DisableDaggerInDagger: true, Expect: core.ReturnTypeAny})
 	evaluated, err := r.stage(ctx, "browser", browser)
 	return r.exportBrowserEvidence(ctx, evaluated, "ci.log", err)
 }
 
-func (r runner) browsers(ctx context.Context, mode string, source *dagger.Directory, goContainer, built *dagger.Container) error {
+func (r runner) browsers(ctx context.Context, mode string, source *core.Directory, goContainer, built *core.Container) error {
 	runID := os.Getenv("OIE_CI_RUN_ID")
 	if runID == "" {
 		return errors.New("OIE_CI_RUN_ID is required for isolated browser runs")
@@ -312,8 +310,8 @@ func (r runner) browsers(ctx context.Context, mode string, source *dagger.Direct
 		WithWorkdir("/src/tests/browser").
 		WithFile("package.json", source.File("tests/browser/package.json")).
 		WithFile("package-lock.json", source.File("tests/browser/package-lock.json")).
-		WithExec([]string{"sh", "-ec", "apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*"}).
-		WithExec([]string{"npm", "ci"}).WithExec([]string{"npx", "playwright", "install", "--with-deps", "chromium"})
+		WithExec([]string{"sh", "-ec", "apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*"}, isolatedExec).
+		WithExec([]string{"npm", "ci"}, isolatedExec).WithExec([]string{"npx", "playwright", "install", "--with-deps", "chromium"}, isolatedExec)
 	browser, err := r.stage(ctx, "browser-setup", setup)
 	if err != nil {
 		return err
@@ -321,7 +319,7 @@ func (r runner) browsers(ctx context.Context, mode string, source *dagger.Direct
 	const browserScratch = "/tmp/oie-browser"
 	browser = browser.WithDirectory("/src", source).
 		WithFile("/src/bin/oie", built.File("/src/bin/oie")).WithWorkdir("/src").
-		WithMountedTemp(browserScratch, dagger.ContainerWithMountedTempOpts{Size: 2 << 30}).
+		WithMountedTemp(browserScratch, core.ContainerWithMountedTempOpts{Size: 2 << 30}).
 		WithEnvVariable("TMPDIR", browserScratch).
 		WithEnvVariable("OIE_CI_BROWSER_FULL_MATRIX", os.Getenv("OIE_CI_BROWSER_FULL_MATRIX")).
 		WithEnvVariable("OIE_CI_RUN_ID", runID)
@@ -330,7 +328,7 @@ func (r runner) browsers(ctx context.Context, mode string, source *dagger.Direct
 	}
 
 	consumer := browser.WithFile("/src/bin/oie-mock", built.File("/src/bin/oie-mock")).
-		WithExec([]string{"sh", "-c", browserCommand, "sh", "consumer", "consumer.log"}, dagger.ContainerWithExecOpts{Expect: dagger.ReturnTypeAny})
+		WithExec([]string{"sh", "-c", browserCommand, "sh", "consumer", "consumer.log"}, core.ContainerWithExecOpts{DisableDaggerInDagger: true, Expect: core.ReturnTypeAny})
 	if mode == "browser-consumer" {
 		evaluated, err := r.stage(ctx, "browser-consumer", consumer)
 		return r.exportBrowserEvidence(ctx, evaluated, "consumer.log", err)
@@ -338,7 +336,7 @@ func (r runner) browsers(ctx context.Context, mode string, source *dagger.Direct
 	// The consumer fixtures need neither the XMPP binding nor the live browser's
 	// loopback ports. Keep each group's processes and filesystem in its own container.
 	type browserResult struct {
-		container *dagger.Container
+		container *core.Container
 		err       error
 	}
 	consumerResult := make(chan browserResult, 1)
@@ -352,7 +350,7 @@ func (r runner) browsers(ctx context.Context, mode string, source *dagger.Direct
 	return errors.Join(liveErr, r.exportBrowserEvidence(ctx, result.container, "consumer.log", result.err))
 }
 
-func (r runner) exportBrowserEvidence(ctx context.Context, browser *dagger.Container, logName string, stageErr error) error {
+func (r runner) exportBrowserEvidence(ctx context.Context, browser *core.Container, logName string, stageErr error) error {
 	if stageErr != nil {
 		return stageErr
 	}

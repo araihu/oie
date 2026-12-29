@@ -170,7 +170,7 @@ jobs:
             --linux-report dist/builds/linux-desktop/runtime/report.json \
             --macos dist/builds/macos-desktop --macos-report dist/builds/macos-desktop/runtime/report.json \
             --output dist/release
-          GOBIN="$RUNNER_TEMP" GOWORK=off go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+          GOBIN="$RUNNER_TEMP" GOWORK=off go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
           python3 scripts/package-distribution.py --version "$OIE_RELEASE_VERSION" \
             --assets dist/release --output dist/packages --nfpm "$RUNNER_TEMP/nfpm"
       - name: Build Flatpak bundle from the verified Linux archive
