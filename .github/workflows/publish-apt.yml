@@ -57,7 +57,7 @@ jobs:
           gh release view "$BOOTSTRAP_TAG" --repo araihu/oie --json isDraft --jq .isDraft | grep -qx false
           gh release download "$BOOTSTRAP_TAG" --repo araihu/oie --dir dist/bootstrap \
             --pattern SHA256SUMS --pattern "oie_${BOOTSTRAP_TAG}_linux_amd64*.tar.gz"
-          GOBIN="$RUNNER_TEMP" GOWORK=off go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+          GOBIN="$RUNNER_TEMP" GOWORK=off go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
           python3 scripts/package-distribution.py --version "$BOOTSTRAP_TAG" --deb-only \
             --assets dist/bootstrap --output dist/bootstrap-package --nfpm "$RUNNER_TEMP/nfpm"
           cp dist/bootstrap-package/native/*.deb dist/pages/apt/pool/main/o/oie/

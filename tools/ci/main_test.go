@@ -9,17 +9,19 @@ import (
 )
 
 func TestConnectionWithoutOverrideUsesPinnedEngine(t *testing.T) {
-	params := connectionParams("")
-	if !strings.HasPrefix(params.RunnerHost, "image://registry.dagger.io/engine:v0.21.9@sha256:") || params.Version != "v0.21.9" {
-		t.Fatalf("default connection is not pinned: %+v", params)
+	if got := engineHost("", ""); !strings.HasPrefix(got, "image+docker://registry.dagger.io/engine:v1.0.0@sha256:") {
+		t.Fatalf("default engine is not pinned: %s", got)
 	}
 }
 
 func TestConnectionPreservesConfiguredRunner(t *testing.T) {
-	for _, host := range []string{"unix:///run/dagger/engine.sock", "docker-container://existing-engine", "tcp://127.0.0.1:1234"} {
-		if got := connectionParams(host).RunnerHost; got != host {
-			t.Fatalf("configured runner %q became %q", host, got)
-		}
+	const tunnel = "unix:///run/dagger/engine.sock"
+	const existing = "docker-container://existing-engine"
+	if got := engineHost("", tunnel); got != tunnel {
+		t.Fatalf("legacy runner override = %q", got)
+	}
+	if got := engineHost(existing, tunnel); got != existing {
+		t.Fatalf("DAGGER_ENGINE override = %q", got)
 	}
 }
 

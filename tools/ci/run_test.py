@@ -28,7 +28,7 @@ if os.environ.get('CI_TEST_WRITE_ARTIFACTS'):
 # Publish readiness only after initialization, as one complete filesystem update.
 capture = Path(os.environ['CI_TEST_CAPTURE'])
 pending = capture.with_suffix('.tmp')
-pending.write_text(json.dumps({'args': args, 'source': str(source), 'pid': os.getpid(), 'runner': os.environ.get('_EXPERIMENTAL_DAGGER_RUNNER_HOST'), 'artifacts_env': os.environ.get('OIE_CI_ARTIFACTS')}))
+pending.write_text(json.dumps({'args': args, 'source': str(source), 'pid': os.getpid(), 'runner': os.environ.get('DAGGER_ENGINE'), 'artifacts_env': os.environ.get('OIE_CI_ARTIFACTS')}))
 pending.replace(capture)
 if os.environ.get('CI_TEST_SLEEP'):
     time.sleep(30)

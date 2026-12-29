@@ -90,8 +90,8 @@ fi
 
 python3 -m unittest discover -s "$root/tools/ci" -p '*_test.py'
 task_tmp=$(mktemp -d)
-GOWORK=off go -C "$root/tools/ci" test -tags=http2legacy ./...
-GOWORK=off go -C "$root/tools/ci" build -tags=http2legacy -o "$task_tmp/oie-ci" .
+GOWORK=off go -C "$root/tools/ci" test ./...
+GOWORK=off go -C "$root/tools/ci" build -o "$task_tmp/oie-ci" .
 python3 "$root/tools/ci/materialize.py" "$root" "$task_tmp/source"
 if [ "$mode" = release ]; then
   release_version=${OIE_RELEASE_VERSION:-v0.0.1-rc.3}
@@ -122,7 +122,7 @@ if [ -n "${OIE_CI_SSH_HOST:-}" ]; then
     if ! kill -0 "$ssh_pid" 2>/dev/null || [ "$attempt" -ge 100 ]; then cat "$task_tmp/ssh.log" >&2; exit 1; fi
     attempt=$((attempt+1)); sleep .1
   done
-  export _EXPERIMENTAL_DAGGER_RUNNER_HOST="unix://$task_tmp/engine.sock"
+  export DAGGER_ENGINE="unix://$task_tmp/engine.sock"
 fi
 cd "$task_tmp/source"
 export OIE_CI_MODE="$mode" OIE_CI_RUN_ID="${task_tmp##*/}"

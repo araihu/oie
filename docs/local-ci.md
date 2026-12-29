@@ -1,11 +1,8 @@
 # Local CI loop
 
-The CI graph runs through Dagger's public Go engine client and SDK, in the
-isolated `tools/ci` module. The CLI's telemetry subscriptions could leave both
-completed queries and session shutdown waiting indefinitely on this runner.
-Silent CLI mode did not prevent the failure. The direct client omits those
-subscriptions, captures command output per stage, and treats execution,
-artifact-export and session-close errors as failures.
+The CI graph uses Dagger's standalone Go SDK in the `tools/ci` module.
+The SDK starts a session with the matching CLI. The runner captures command
+output per stage and reports execution, artifact export and session close errors.
 
 The Wails integration adds `make ci-desktop` and includes that lane in
 `make ci`. It uses Ubuntu 24.04 with GTK 4/WebKitGTK 6, explicitly selecting
@@ -236,8 +233,9 @@ work, run the relevant browser script with a disposable fixture. See
 the consumer scripts.
 
 Use Go 1.27.4 or newer, Make, Git, Python 3 and Docker on the host. The runner pins Dagger
-v0.21.9. It honors `_EXPERIMENTAL_DAGGER_RUNNER_HOST`; without an override it
-provisions the pinned engine image through Dagger's container driver:
+v1.0.0. Set `DAGGER_ENGINE` to select a compatible engine. The runner also
+accepts `_EXPERIMENTAL_DAGGER_RUNNER_HOST` for existing installations. By
+default it provisions the digest-pinned engine with Docker.
 
 ```sh
 make ci-check  # Contracts, generation drift, golangci-lint, vet, unit/race tests, builds
@@ -331,11 +329,7 @@ run downloads the binaries under `$XDG_CACHE_HOME/oie/linters` or
 installed binary.
 
 `make check-ci-tools` checks the CI module and shell lifecycle regressions and is
-part of `make check`. The CI module uses the `http2legacy` build tag for Dagger's
-gRPC dependency on Go 1.27. Its `distconsts` replacement points to the exact
-Dagger v0.21.9 commit because the published root module requires an unpublished
-nested-module tag. Neither workaround changes the application or generator
-dependency graphs. Lint binaries are prepared before source is added to the graph.
+part of `make check`. Lint binaries are prepared before source is added to the graph.
 
 The runner materializes current tracked and untracked source, including local
 edits. It excludes Git internals, data directories, credentials, binaries, browser

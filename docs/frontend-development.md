@@ -13,7 +13,7 @@ The default engine URL is `http://127.0.0.1:18084`. The BFF listens on
 make dev-web DEV_ENGINE_URL=http://127.0.0.1:18084 DEV_WEB_LISTEN=127.0.0.1:8082
 ```
 
-Air v1.67.4 is pinned in the tools module. It generates templ output and builds
+Air v1.68.0 is pinned in the tools module. It generates templ output and builds
 `bin/oie-dev-web` after Go, templ, JavaScript, CSS and embedded asset edits.
 Generated `_templ.go` files, tests, tools, binaries, data and dependency folders
 do not cause rebuild loops. A failed build keeps the previous BFF running and
@@ -32,7 +32,7 @@ for the marker and script endpoints. This facility is for local development.
 Air's reverse proxy is disabled. Its app-start timeout also bounds upstream
 response bodies in the pinned release, which would interrupt long media and
 live-event streams. The browser talks directly to the BFF's normal HTTP server.
-See the [Air configuration and proxy documentation](https://github.com/air-verse/air/tree/v1.67.4)
+See the [Air configuration and proxy documentation](https://github.com/air-verse/air/tree/v1.68.0)
 for the upstream tool's behavior.
 
 ## Overlapping rebuilds
