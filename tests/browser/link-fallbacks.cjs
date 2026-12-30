@@ -36,7 +36,10 @@ function png(){const crc=b=>{let n=0xffffffff;for(const v of b){n^=v;for(let j=0
   await page.goto(base+'/?section=media&contentType=links&lang=en&theme=dark');const scope=n=>page.locator(`[data-preview-id="${previews[n].id}"]`),card=n=>page.locator(`[data-shared-item="${previews[n].id}"]`);
   await until(async()=>await scope(1).locator('.oie-link-card-favicon').evaluate(img=>img.complete&&img.naturalWidth===32),'favicon ready');
   const appStylesheet=page.locator('link[rel=stylesheet][href^="/ui/app.css"]');
-  assert.match(await appStylesheet.getAttribute('href'),/^\/ui\/app\.css\?v=[0-9a-f]{16}$/,'app styles are versioned with the rendered markup');
+  const stylesheet=await fetch(base+'/ui/app.css');
+  assert.equal(stylesheet.status,200);
+  const digest=createHash('sha256').update(Buffer.from(await stylesheet.arrayBuffer())).digest('hex');
+  assert.equal(await appStylesheet.getAttribute('href'),'/ui/app.css?v='+digest,'app styles are versioned by their delivered content');
   for(const index of [0,1,3]){
    const positions=await scope(index).locator('.oie-preview-summary').evaluate(summary=>{
     const symbol=summary.querySelector('.oie-preview-symbol').getBoundingClientRect(),title=summary.querySelector('[data-link-title]');

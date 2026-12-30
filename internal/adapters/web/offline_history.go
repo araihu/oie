@@ -37,7 +37,7 @@ func (s *Server) offlineHistoryEnabled() bool {
 	return s.createHostedKey == nil && s.engineMode == nil
 }
 
-var offlineAssets = map[string]http.Handler{
+var offlineAssets = map[string]*browserAsset{
 	"/offline-worker.js":          uiAsset("text/javascript; charset=utf-8", offlineWorkerSource),
 	"/ui/offline-history.js":      uiAsset("text/javascript; charset=utf-8", offlineHistoryScript),
 	"/ui/offline-history.css":     uiAsset("text/css; charset=utf-8", offlineHistoryStylesheet),

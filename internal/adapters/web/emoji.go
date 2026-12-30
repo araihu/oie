@@ -18,7 +18,7 @@ var emojiStylesheet []byte
 //go:embed emoji/*.json emoji/LICENSE.txt
 var emojiFiles embed.FS
 
-var emojiAssets = map[string]http.Handler{
+var emojiAssets = map[string]*browserAsset{
 	"/ui/emoji-picker.js":     uiAsset("text/javascript", emojiScript),
 	"/ui/emoji-completion.js": uiAsset("text/javascript", emojiCompletionScript),
 	"/ui/emoji-picker.css":    uiAsset("text/css", emojiStylesheet),

@@ -48,6 +48,9 @@ if !v.conversationRemoved() {
 <div class="oie-timeline-frame">
 @conversationPreferenceOverlay(v)
 @conversationTimeline(v)
+if !v.Preview {
+@cancelTemplate(v)
+}
 </div>
 				if !v.conversationRemoved() {
 					@composer(v)
@@ -122,5 +125,8 @@ templ timelineNavigationFragment(v view) {
 		@starData(v)
 		@avatarData(v)
 		@conversationTimeline(v)
+if !v.Preview {
+@cancelTemplate(v)
+}
 	</div>
 }

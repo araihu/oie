@@ -118,54 +118,54 @@ templ page(v view) {
 <link rel="apple-touch-icon" sizes="180x180" href={templ.URL(brandURL("apple-touch-icon-180.png"))}/>
 <link rel="manifest" href={templ.SafeURL("/manifest.webmanifest?lang="+v.Locale)}/>
 <meta name="theme-color" content="#6092ab"/>
-			<script src="/ui/runtime.js"></script><script src="/ui/viewport.js" defer></script><script src="/ui/inbox-cache.js"></script><script src="/ui/event-stream.js"></script><script src="/ui/presentation-time.js" defer></script>
-<script src="/ui/theme.js"></script>
-<script src="/ui/sidebar.js"></script>
-<script src="/ui/formatting.js"></script>
-<script src="/ui/forwarding.js" defer></script>
-<script src="/ui/message-retractions.js" defer></script>
-<script src="/ui/room-entry.js"></script>
-<script src="/ui/new-conversation.js"></script>
-<script src="/ui/room-management.js"></script>
+			<script src={templ.URL(v.assetURL("/ui/runtime.js"))}></script><script src={templ.URL(v.assetURL("/ui/viewport.js"))} defer></script><script src={templ.URL(v.assetURL("/ui/inbox-cache.js"))}></script><script src={templ.URL(v.assetURL("/ui/event-stream.js"))}></script><script src={templ.URL(v.assetURL("/ui/presentation-time.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/theme.js"))}></script>
+<script src={templ.URL(v.assetURL("/ui/sidebar.js"))}></script>
+<script src={templ.URL(v.assetURL("/ui/formatting.js"))}></script>
+<script src={templ.URL(v.assetURL("/ui/forwarding.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/message-retractions.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/room-entry.js"))}></script>
+<script src={templ.URL(v.assetURL("/ui/new-conversation.js"))}></script>
+<script src={templ.URL(v.assetURL("/ui/room-management.js"))}></script>
 			@head.Dependencies(head.WithLocalRuntime())
-			<link rel="stylesheet" href={templ.URL(versionedStylesheetURL("/ui/app.css",stylesheet))}/>
-<link rel="stylesheet" href={templ.URL(versionedStylesheetURL("/ui/message-search.css",messageSearchStylesheet))}/>
-<link rel="stylesheet" href="/ui/conversation-search.css"/>
-			<link rel="stylesheet" href="/ui/shared-actions.css"/><link rel="stylesheet" href="/ui/message-star.css"/>
-<link rel="stylesheet" href="/ui/timeline.css"/>
-<link rel="stylesheet" href="/ui/video.css"/>
-<link rel="stylesheet" href={templ.URL(versionedStylesheetURL("/ui/document.css",documentStylesheet))}/>
-<link rel="stylesheet" href="/ui/emoji-picker.css"/><link rel="stylesheet" href="/ui/mentions.css"/>
-<script src="/ui/actions.js" defer></script><script src="/ui/notifications.js" defer></script>
-<script src="/ui/masonry.js" defer></script>
-<script src="/ui/stars.js" defer></script>
-<script src="/ui/reactions.js" defer></script><link rel="stylesheet" href="/ui/reactions.css"/>
-<script src="/ui/sender.js" defer></script>
-<script src="/ui/message-history.js" defer></script>
-<link rel="stylesheet" href="/ui/message-history.css"/>
-<link rel="stylesheet" href="/ui/message-correction.css"/>
-<script src="/ui/conversation-preferences.js" defer></script>
-<script src="/ui/contacts.js" defer></script>
-<script src="/ui/typing.js" defer></script>
-<script src="/ui/message-search.js" defer></script>
-<script src="/ui/conversation-search.js" defer></script>
-<script src="/ui/previews.js" defer></script>
-<script src="/ui/videos.js" defer></script>
-<script src="/ui/message-audio.js" defer></script>
-<script src="/ui/video-thumbnails.js" defer></script>
-<script src="/ui/cache.js" defer></script>
-<script src="/ui/documents.js" defer></script>
-<script src="/ui/shared-content.js" defer></script>
-<script src="/ui/shared-actions.js" defer></script>
-<script src="/ui/room-archive.js" defer></script>
-<script src="/ui/timeline.js" defer></script>
-<script src="/ui/reset-data.js" defer></script>
+			<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/app.css"))}/>
+<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/message-search.css"))}/>
+<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/conversation-search.css"))}/>
+			<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/shared-actions.css"))}/><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/message-star.css"))}/>
+<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/timeline.css"))}/>
+<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/video.css"))}/>
+<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/document.css"))}/>
+<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/emoji-picker.css"))}/><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/mentions.css"))}/>
+<script src={templ.URL(v.assetURL("/ui/actions.js"))} defer></script><script src={templ.URL(v.assetURL("/ui/notifications.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/masonry.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/stars.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/reactions.js"))} defer></script><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/reactions.css"))}/>
+<script src={templ.URL(v.assetURL("/ui/sender.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/message-history.js"))} defer></script>
+<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/message-history.css"))}/>
+<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/message-correction.css"))}/>
+<script src={templ.URL(v.assetURL("/ui/conversation-preferences.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/contacts.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/typing.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/message-search.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/conversation-search.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/previews.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/videos.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/message-audio.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/video-thumbnails.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/cache.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/documents.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/shared-content.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/shared-actions.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/room-archive.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/timeline.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/reset-data.js"))} defer></script>
 if v.OfflineHistory {
-<script src="/ui/offline-history.js" defer></script>
+<script src={templ.URL(v.assetURL("/ui/offline-history.js"))} defer></script>
 }
-<script src="/ui/live.js" defer></script><script src="/ui/draft-link-preview.js" defer></script><link rel="stylesheet" href="/ui/draft-link-preview.css"/><script src="/ui/scheduling.js" defer></script><link rel="stylesheet" href="/ui/scheduling.css"/><script src="/ui/read-state.js" defer></script>
-<script src="/ui/emoji-picker.js" defer></script><script src="/ui/emoji-completion.js" defer></script><script src="/ui/mentions.js" defer></script>
-<script src="/ui/navigation.js"></script>
+<script src={templ.URL(v.assetURL("/ui/live.js"))} defer></script><script src={templ.URL(v.assetURL("/ui/draft-link-preview.js"))} defer></script><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/draft-link-preview.css"))}/><script src={templ.URL(v.assetURL("/ui/scheduling.js"))} defer></script><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/scheduling.css"))}/><script src={templ.URL(v.assetURL("/ui/read-state.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/emoji-picker.js"))} defer></script><script src={templ.URL(v.assetURL("/ui/emoji-completion.js"))} defer></script><script src={templ.URL(v.assetURL("/ui/mentions.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/navigation.js"))}></script>
 if v.DevBuildID!="" {
 <script src="/ui/dev-reload.js" data-build-id={v.DevBuildID} defer></script>
 }
@@ -543,7 +543,8 @@ if v.canRemoveFromChats() {
 
 templ message(v view,m messageView,grouped,groupEnd bool){
 {{ position := messageTimelineTime(m.Message) }}
-<div class={"oie-message",templ.KV("oie-message-own",m.IsOwn),templ.KV("oie-message-mentioned",m.mentionsYou()),templ.KV("oie-message-grouped",grouped),templ.KV("oie-message-group-end",groupEnd)} tabindex="-1" data-message-id={m.Id} data-read-eligible={strconv.FormatBool(!m.IsOwn&&(m.Historical==nil||!*m.Historical))} data-starred={strconv.FormatBool(v.StarsKnown&&v.Stars[m.Id].Starred)} data-send-state={string(m.SendState)} data-created-at={position.Format("2006-01-02T15:04:05Z07:00")} data-created-ms={strconv.FormatInt(position.UnixMilli(),10)} data-timeline-release?={m.TimelineAt!=nil} data-message-revision={m.RevisionId} data-message-previews-known={strconv.FormatBool(m.PresentationKnown&&m.VideosKnown)} data-message-account={m.AccountId} data-message-conversation={m.ConversationId} data-message-sender={m.Sender.Id} data-message-sender-name={m.Sender.DisplayName} data-message-groupable={strconv.FormatBool(m.Attachment==nil)} data-message-version={v.messageVersion(m)} data-message-source={originalMessageJSON(m.OriginalText)}>
+{{ cancelable := m.IsOwn && pendingSendMutable(m.Message) && !v.Preview }}
+<div data-send-cancelable?={cancelable} class={"oie-message",templ.KV("oie-message-own",m.IsOwn),templ.KV("oie-message-mentioned",m.mentionsYou()),templ.KV("oie-message-grouped",grouped),templ.KV("oie-message-group-end",groupEnd)} tabindex="-1" data-message-id={m.Id} data-read-eligible={strconv.FormatBool(!m.IsOwn&&(m.Historical==nil||!*m.Historical))} data-starred={strconv.FormatBool(v.StarsKnown&&v.Stars[m.Id].Starred)} data-send-state={string(m.SendState)} data-created-at={position.Format("2006-01-02T15:04:05Z07:00")} data-created-ms={strconv.FormatInt(position.UnixMilli(),10)} data-timeline-release?={m.TimelineAt!=nil} data-message-revision={m.RevisionId} data-message-previews-known={strconv.FormatBool(m.PresentationKnown&&m.VideosKnown)} data-message-account={m.AccountId} data-message-conversation={m.ConversationId} data-message-sender={m.Sender.Id} data-message-sender-name={m.Sender.DisplayName} data-message-groupable={strconv.FormatBool(m.Attachment==nil)} data-message-version={v.messageVersion(m)} data-message-source={originalMessageJSON(m.OriginalText)}>
 if m.Attachment!=nil {
 <div class="oie-media-message">@card.Card(card.Config{Image:m.Attachment.PreviewUrl,ImageAlt:m.Attachment.Title,Title:m.Attachment.Title,Description:m.Attachment.Description,Density:card.DensityCompact,RootClass:"oie-media-card"})</div>
 }else{
@@ -555,22 +556,30 @@ if !m.IsOwn {
 </div>
 }
 
-if m.IsOwn {
-<div class="oie-message-meta">
-if m.Attachment!=nil {
-<time datetime={position.Format("2006-01-02T15:04:05Z07:00")}>{position.Format("15:04")}</time>
+if m.IsOwn && m.Attachment!=nil {
+<div class="oie-message-meta"><time datetime={position.Format("2006-01-02T15:04:05Z07:00")}>{position.Format("15:04")}</time></div>
 }
-if pendingSendMutable(m.Message) && !v.Preview {
-@form.Form(form.Config{ID:"cancel-"+m.Id,Action:"/ui/messages/cancel",Method:"post",RootClass:"oie-cancel-form",RootAttrs:templ.Attributes{"data-oie-action":"cancel","data-cancel-message":""}}){
+if cancelable && !v.ScriptFragment {
+<noscript>
+<div class="oie-message-meta">
+<form method="post" class="oie-cancel-form" action="/ui/messages/cancel" data-cancel-message>
 @mutationFields(v,"cancel-"+m.Id,newOperationKey())
 <input type="hidden" name="messageId" value={m.Id}/><input type="hidden" name="expectedRevisionId" value={m.RevisionId}/>
 @button.Button(button.WithType("submit"),button.WithAppearance(button.AppearancePlain),button.WithSize(button.SizeSmall),button.WithAttrs(templ.Attributes{"aria-label":v.Text.CancelSend})){ {v.Text.CancelSend} }
-<div data-form-feedback role="status" aria-live="polite"></div>
-}
+</form>
+</div>
+</noscript>
 }
 </div>
 }
-</div>
+
+templ cancelTemplate(v view){
+<template data-cancel-template>
+<form method="post" class="oie-cancel-form" action="/ui/messages/cancel" data-oie-action="cancel" data-cancel-message>
+@mutationFields(v,"","")
+<input type="hidden" name="messageId"/><input type="hidden" name="expectedRevisionId"/>
+</form>
+</template>
 }
 func sendIndicatorLabel(v view,state engineapi.MessageSendState)string{if state=="submitted"{return v.Text.SendAccepted};if state=="unknown"{return v.Text.SendUnconfirmed};return v.stateLabel(state)}
 

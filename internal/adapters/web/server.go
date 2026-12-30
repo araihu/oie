@@ -29,7 +29,9 @@ import (
 )
 
 //go:embed app.css
-var stylesheet []byte
+var appStylesheet []byte
+
+var stylesheet = linkAsset(appStylesheet, "/ui/chat-pattern.svg", chatPattern)
 
 func versionedStylesheetURL(path string, content []byte) string {
 	digest := sha256.Sum256(content)
@@ -180,6 +182,7 @@ type connectionView struct {
 	Value engineapi.Connection
 }
 type view struct {
+	ScriptFragment              bool
 	OmemoEnabled                bool
 	OmemoError, OmemoReturnChat string
 	OmemoFirstUse               bool
@@ -1186,6 +1189,7 @@ func offlineEngineStatus(response *http.Response, err error) string {
 
 func (s *Server) baseView(r *http.Request) view {
 	v := view{DevBuildID: s.devBuildID, Locale: locale(r), Theme: appearanceMode(r), Avatars: map[avatarIdentity]string{}, Connections: map[string]connectionView{}, Histories: map[string]engineapi.HistoryStatus{}, Values: map[string]string{}, MessagePreviews: map[string][]engineapi.MessagePreview{}}
+	v.ScriptFragment = r.Header.Get("HX-Request") == "true" || r.URL.Path == "/ui/refresh" || r.URL.Path == "/ui/timeline"
 	v.Text = s.catalogs[v.Locale]
 	v.EngineMode = s.engineMode
 	v.HostedSignIn = s.createHostedKey != nil

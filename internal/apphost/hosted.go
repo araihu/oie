@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/araihu/oie/internal/adapters/cachehttp"
 	"github.com/araihu/oie/internal/adapters/hostauth"
 	"github.com/araihu/oie/internal/adapters/web"
 )
@@ -101,7 +102,9 @@ func (s *hostedServer) handler(api, browser, diagnostics http.Handler) http.Hand
 	if browser != nil {
 		mux.Handle("GET /assets/", web.GoshtosoAssets())
 		mux.HandleFunc("GET /auth/assets/", web.HostedSignInAsset)
-		mux.Handle("/", preventCaching(browser))
+		mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			browser.ServeHTTP(noStoreWriter{ResponseWriter: w, asset: web.IsHostedAssetVersion(r)}, r)
+		}))
 	}
 	if diagnostics != nil {
 		authorized := s.auth.API(diagnostics)
@@ -157,22 +160,33 @@ func (s *hostedServer) secureRequest(r *http.Request) bool {
 
 func preventCaching(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(noStoreWriter{w}, r)
+		next.ServeHTTP(noStoreWriter{ResponseWriter: w}, r)
 	})
 }
 
 // Hosted responses must never be replayed from an HTTP cache after logout.
-type noStoreWriter struct{ http.ResponseWriter }
+type noStoreWriter struct {
+	http.ResponseWriter
+	asset bool
+}
+
+func (w noStoreWriter) enforce(status int) {
+	if w.asset && (status == 200 || status == 304 || status == 206) &&
+		w.Header().Get("Cache-Control") == cachehttp.PrivateImmutable.Control && len(w.Header().Values("Set-Cookie")) == 0 {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+}
 
 func (w noStoreWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w noStoreWriter) WriteHeader(status int) {
-	w.Header().Set("Cache-Control", "no-store")
+	w.enforce(status)
 	w.ResponseWriter.WriteHeader(status)
 }
 
 func (w noStoreWriter) Write(data []byte) (int, error) {
-	w.Header().Set("Cache-Control", "no-store")
+	w.enforce(http.StatusOK)
 	return w.ResponseWriter.Write(data)
 }
 

@@ -38,7 +38,7 @@ async function checkColdFileTap(context, url, fixture, changeRoute) {
   let release;
   const ready = new Promise(resolve => { release = resolve; });
   try {
-    await page.route('**/ui/documents.js', async route => {
+    await page.route(requestURL => requestURL.pathname === '/ui/documents.js', async route => {
       await ready;
       await route.continue();
     });

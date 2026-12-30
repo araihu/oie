@@ -21,8 +21,8 @@ func TestNavigationResponsesKeepFragmentAndDocumentBoundaries(t *testing.T) {
 		hx, kind, query string
 		want, absent    []string
 	}{
-		{name: "native", want: []string{"<!doctype html>", `id="oie-app"`, `id="workspace"`, `src="/ui/navigation.js"`}},
-		{name: "shell fragment", hx: "true", kind: "app", want: []string{`id="oie-app"`, `id="oie-route"`, `id="workspace"`, `hx-target="#oie-route"`, `data-engine-id="` + testEngine + `"`, `data-account-id="` + testAccount + `"`}, absent: []string{"<!doctype", "<head>", `src="/ui/navigation.js"`}},
+		{name: "native", want: []string{"<!doctype html>", `id="oie-app"`, `id="workspace"`, `src="/ui/navigation.js?v=`}},
+		{name: "shell fragment", hx: "true", kind: "app", want: []string{`id="oie-app"`, `id="oie-route"`, `id="workspace"`, `hx-target="#oie-route"`, `data-engine-id="` + testEngine + `"`, `data-account-id="` + testAccount + `"`}, absent: []string{"<!doctype", "<head>", `src="/ui/navigation.js?v=`}},
 		{name: "drawer fragment", hx: "true", kind: "info", want: []string{`id="chat-info-content"`, `data-details-conversation="` + testChat + `"`}, absent: []string{"<!doctype", "<head>", `id="oie-app"`, `id="workspace"`}},
 		{name: "conversation retention is a drawer fragment", hx: "true", kind: "info", query: "chat=" + testChat + "&open=details&infoView=retention", want: []string{`id="chat-info-content"`, `data-info-view="retention"`, `id="conversation-retention"`, `data-return-href`}, absent: []string{"<!doctype", `id="message-composer"`, `class="oie-history-document"`}},
 		{name: "global retention belongs to the engine settings page", query: "open=settings&settingsTab=engine", want: []string{`id="settings-body"`, `data-settings-page="engine"`, `id="engine-retention-title"`, `id="engine-retention"`}, absent: []string{`href="/settings/retention`}},

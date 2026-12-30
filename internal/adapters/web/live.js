@@ -666,8 +666,21 @@ window.OieRuntime.register('live', (life, route) => {
   life.on(document,'oie:timeline-content',retireAcceptedBubbles);
   life.on(document,'oie:cancel-message',event=>{
     const id=event.detail?.id;if(!canonicalID(id))return;
-    const form=document.getElementById('cancel-'+id);
-    if(form?.matches('[data-cancel-message]')&&form.dataset.busy!=='true'){
+    const row=document.querySelector('#message-timeline [data-send-cancelable][data-message-id="'+id+'"]');
+    if(!row||!canonicalID(row.dataset.messageRevision))return;
+    let form=row.querySelector('form[data-cancel-message]');
+    if(!form){
+      // Each activated row owns its key through retries. Never retarget an
+      // in-flight form when the next menu opens or the timeline changes.
+      form=document.querySelector('#conversation-pane [data-cancel-template]')?.content.firstElementChild.cloneNode(true);
+      if(!form)return;
+      form.elements.namedItem('messageId').value=id;
+      form.elements.namedItem('expectedRevisionId').value=row.dataset.messageRevision;
+      form.elements.namedItem('formTarget').value='cancel-'+id;
+      form.elements.namedItem('operationKey').value=localOperationKey();
+      row.append(form);
+    }
+    if(form.dataset.busy!=='true'){
       event.target.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
       life.raf(()=>form.closest('[data-message-id]')?.focus({preventScroll:true}));
       form.requestSubmit();
