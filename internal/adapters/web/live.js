@@ -76,6 +76,15 @@ window.OieRuntime.register('live', (life, route) => {
         if(!window.Alpine)continue;
         window.Alpine.mutateDom(()=>{
           window.Alpine.destroyTree(scope);
+          if(scope.hasAttribute('data-avatar-compact')){
+            const template=document.querySelector('template[data-deferred-avatar-template]');
+            if(!template)return;
+            const stack=template.content.cloneNode(true);
+            stack.querySelector('[data-avatar-initials]').replaceWith(scope.querySelector('[data-avatar-initials]'));
+            scope.append(stack);
+            scope.setAttribute('x-data','{oieAvatarSrc: $el.dataset.avatarSrc}');
+            scope.removeAttribute('data-avatar-compact');
+          }
           scope.removeAttribute('x-ignore');
           scope.removeAttribute('data-inbox-avatar-deferred');
           window.Alpine.initTree(scope);
@@ -145,10 +154,18 @@ window.OieRuntime.register('live', (life, route) => {
   }
   function editMessageBody(id){return id&&document.querySelector(`#message-timeline [data-message-id="${CSS.escape(id)}"] [data-message-bubble]`);}
   function mountEditIndicators(bubble){
-    const slot=bubble?.querySelector('[data-edit-indicators]');
-    if(!slot)return;
+    const stamp=bubble.querySelector('.oie-message-stamp');
+    if(!stamp||stamp.querySelector('[data-edit-state]'))return;
     const controls=window.OieRuntime.messageControls('edit',bubble.dataset.messageBubble);
-    if(controls)slot.replaceWith(controls);
+    if(!controls)return;
+    let slot=stamp.querySelector('.oie-message-leading-indicators');
+    if(!slot){
+      slot=document.createElement('div');
+      slot.className='oie-message-leading-indicators';
+      const first=stamp.querySelector('[data-message-status],[data-message-star-indicator],[data-message-time]');
+      stamp.insertBefore(slot,first);
+    }
+    slot.prepend(controls);
   }
   function renderEditMarkers(){
     for(const node of document.querySelectorAll('[data-editing-message],[data-edit-pending]')){node.removeAttribute('data-editing-message');node.removeAttribute('data-edit-pending');node.removeAttribute('aria-busy');}
@@ -612,7 +629,7 @@ window.OieRuntime.register('live', (life, route) => {
   function renderPendingSend(state='sending'){
     if(!journal?.pending || journal.scheduledAt || editingSchedule)return;
     if (journal.offline && state !== 'accepted') state = offlinePendingState(journal);
-    const timeline=document.querySelector('#message-timeline'),template=composer?.querySelector('[data-pending-send-template]');
+    const timeline=document.querySelector('#message-timeline'),template=document.querySelector('[data-pending-send-template]');
     if(!timeline||!template)return;
     if(!pendingBubble){
       if(!journal.submittedAt||Number.isNaN(Date.parse(journal.submittedAt)))saveDraft({...journal,submittedAt:new Date().toISOString()});
@@ -1206,7 +1223,7 @@ window.OieRuntime.register('live', (life, route) => {
       }
     }
   });
-  localizeTimes();
+  localizeTimes(route?.pane||document);
   const timelineOnOpen=document.getElementById('message-timeline');
   if(timelineOnOpen){
     const firstUnread=body.dataset.firstUnread&&timelineOnOpen.querySelector(`[data-message-id="${CSS.escape(body.dataset.firstUnread)}"]`);

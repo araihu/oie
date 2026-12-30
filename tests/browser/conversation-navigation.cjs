@@ -198,6 +198,9 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   assert.deepEqual(await currentRow.boundingBox(),currentBounds);
   assert.deepEqual(await nextRow.boundingBox(),nextBounds);
   await page.evaluate(()=>{window.savedList=document.getElementById('conversation-list');window.savedApp=document.getElementById('oie-app');window.savedSidebar=document.querySelector('.oie-sidebar')});
+  assert.equal(await page.locator('#conversation-pane [data-pending-send-template],[data-conversation-loading]').count(),0);
+  assert.equal(await page.locator('template[data-pending-send-template]').count(),1);
+  assert.equal(await page.locator('template[data-conversation-loading-template]').count(),1);
   await page.locator('#message-composer').fill('Draft A');
   const originalQuery=await page.locator('#conversation-search').inputValue(),originalTitleParameter=new URL(page.url()).searchParams.get('q');
   await page.locator('#conversation-list').evaluate(node=>node.scrollTop=180);
@@ -278,7 +281,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
    assert(await page.locator('#message-composer').isVisible());
   }finally{releaseFailure();}
   await page.locator('[data-toast-container]').getByText('Could not open this view. Try again.',{exact:true}).waitFor();
-  await skeleton().waitFor({state:'hidden'});
+  await skeleton().waitFor({state:'detached'});
   assert(await page.evaluate(()=>window.failedOpenPane===document.getElementById('conversation-pane')&&window.savedList===document.getElementById('conversation-list')&&!document.getElementById('message-timeline').inert));
   assert.equal(await preferenceFeedback.evaluate(node=>node.inert),false);
   assert.equal(page.url(),beforeFailure);

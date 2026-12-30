@@ -127,3 +127,58 @@ func TestImagePresentationOnlySuppressesRepresentedStandaloneLines(t *testing.T)
 		t.Fatal("article link text suppressed")
 	}
 }
+
+func TestSingleParagraphUsesActualRenderedContent(t *testing.T) {
+	for _, tc := range []struct {
+		text   string
+		single bool
+	}{
+		{"Hello, world! 👋", true},
+		{"Oi, tudo bem?", true},
+		{"**bold**", false},
+		{"  indented", false},
+		{"two  spaces", false},
+		{"two\nlines", false},
+		{"> reply", false},
+		{"[label](https://example.test)", false},
+	} {
+		m := messageView{Presentation: tc.text, PresentationKnown: true, Formatted: formattedMessage(t.Context(), tc.text)}
+		if got := m.singleParagraph(t.Context()); got != tc.single {
+			t.Errorf("%q singleParagraph=%v", tc.text, got)
+		}
+	}
+}
+
+func TestSharedMessageBodyRetainsParagraphSemantics(t *testing.T) {
+	const text = "Edited message"
+	m := messageView{Presentation: text, PresentationKnown: true, Formatted: formattedMessage(t.Context(), text)}
+	var out bytes.Buffer
+	if err := messageTextAndPreviews(view{}, m).Render(t.Context(), &out); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := html.Parse(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bodies int
+	for node := range doc.Descendants() {
+		if node.Type != html.ElementNode {
+			continue
+		}
+		var rendered, original bool
+		for _, attr := range node.Attr {
+			rendered = rendered || attr.Key == "data-rendered-message"
+			original = original || attr.Key == "data-original-message"
+		}
+		if !rendered && !original {
+			continue
+		}
+		bodies++
+		if !rendered || !original || node.Data != "p" || node.FirstChild == nil || node.FirstChild.Data != text {
+			t.Fatalf("expected a shared paragraph, got %v", node)
+		}
+	}
+	if bodies != 1 {
+		t.Fatalf("expected one shared message body, got %d", bodies)
+	}
+}

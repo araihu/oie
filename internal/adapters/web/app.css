@@ -408,6 +408,7 @@ html[data-sidebar-collapsed] .oie-list-account{display:flex}
 
 /* Application-owned avatar and message composition use public components. */
 .oie-avatar-scope{display:inline-flex;flex-shrink:0}
+.oie-avatar-inherit{border-color:var(--oie-sender-color)}
 .oie-message-content{display:flex;align-items:flex-end;gap:8px}
 .oie-message-content>.oie-bubble{min-width:0;flex:1}
 .oie-sticker{width:160px;max-width:100%;min-width:0;color:var(--oie-text)}
@@ -484,6 +485,7 @@ html.dark .oie-avatar-user-indigo{--oie-sender-color:#9da3ed}
 html[data-message-markdown=false] .oie-original-message{display:block}
 html[data-message-markdown=false] .oie-rendered-message{display:none}
 .oie-plain-fallback{white-space:pre-wrap;overflow-wrap:anywhere}
+p.oie-plain-fallback{margin:0}
 .oie-rendered-message{white-space:normal;overflow-wrap:anywhere}
 .oie-rendered-message p{margin:0 0 .45em}
 .oie-rendered-message p:last-child{margin-bottom:0}

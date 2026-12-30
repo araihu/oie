@@ -82,7 +82,10 @@ function thumbnail(color){
   const inboxPeer=page.locator(`#conversation-list [data-avatar-account="${account}"][data-avatar-address="bob@fixture"]`);
   assert.equal(await page.locator(peer).count(),0);assert.equal(await page.locator('[data-avatar-account] img:visible').count(),0);
   assert.equal(await inboxPeer.getAttribute('data-inbox-avatar-deferred'),'');
+  assert.equal(await inboxPeer.locator('template,[x-data]').count(),0,'empty inbox avatars share one photo template');
+  assert.equal(await page.locator('template[data-deferred-avatar-template]').count(),1);
   const inboxBounds=await inboxPeer.boundingBox();
+  const inboxBorder=await inboxPeer.locator('.oie-chat-avatar').evaluate(node=>getComputedStyle(node).borderColor);
   const draft='Keep this draft while profile photos arrive';await page.locator('#message-composer').fill(draft);
   await page.locator('[data-account-switcher]:visible').click();const choice=page.locator(`[data-switch-account="${other}"]:visible`);await choice.focus();
   await page.evaluate(()=>{
@@ -110,6 +113,7 @@ function thumbnail(color){
   await until(async()=>await inboxPeer.locator('img').evaluate(img=>img.naturalWidth>0),'inbox photo activates on first source');
   assert.equal(await inboxPeer.getAttribute('data-inbox-avatar-deferred'),null);
   assert.deepEqual(await inboxPeer.boundingBox(),inboxBounds);
+  assert.equal(await inboxPeer.locator('.oie-avatar-photo .oie-chat-avatar').evaluate(node=>getComputedStyle(node).borderColor),inboxBorder);
   assert(await initialsLayer.isHidden());
   assert.deepEqual(await stack.boundingBox(),initialBounds);
   await page.unroute(avatarURL);

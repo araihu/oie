@@ -246,6 +246,7 @@ function thumbnail(color,width=8,height=8){
   const [removed]=previews.splice(retainedImage,1);
   emit('message.preview_changed');
   await until(async()=>await inlineRow.locator('[data-preview-id],template[data-viewer-source]').count()===0,'removed inline image and viewer source');
+  assert.equal(await inlineRow.locator('[data-message-previews]').count(),0,'empty inline preview list is removed');
   Object.assign(removed,{imageHash:thumbHash,fileHash:originalHash,downloadState:'ready'});
   previews.splice(retainedImage,0,removed);
   emit('message.preview_changed');
@@ -263,7 +264,7 @@ function thumbnail(color,width=8,height=8){
       windowRows.id='live-timeline';
       const fresh=mounted.cloneNode(true);
       fresh.querySelector('[data-message-presentation]').dataset.presentationKnown=String(known);
-      fresh.querySelector('[data-message-previews]').replaceChildren();
+      fresh.querySelector('[data-message-previews]')?.remove();
       windowRows.append(fresh);
       document.dispatchEvent(new CustomEvent('oie:previews-refresh',{detail:windowRows}));
     },previewsKnown);

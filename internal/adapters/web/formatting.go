@@ -48,6 +48,19 @@ func formattedMessageWithInvitations(ctx context.Context, original string, scope
 	}), rooms
 }
 
+// A single unchanged paragraph can serve both device preferences. Compare
+// Margo's actual output so links, Markdown and explicit whitespace keep
+// their separate projections. The template always escapes the source.
+func (m messageView) singleParagraph(ctx context.Context) bool {
+	text := m.presentationText()
+	if m.Formatted == nil || text == "" || len(m.RoomInvitations) != 0 ||
+		strings.TrimSpace(text) != text || strings.ContainsAny(text, "\n\r\t") || strings.Contains(text, "  ") {
+		return false
+	}
+	var rendered strings.Builder
+	return m.Formatted.Render(ctx, &rendered) == nil && rendered.String() == "<p>"+templ.EscapeString(text)+"</p>"
+}
+
 func originalMessageJSON(original string) string {
 	data, _ := json.Marshal(original)
 	return string(data)
