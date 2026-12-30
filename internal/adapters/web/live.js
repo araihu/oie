@@ -76,6 +76,15 @@ window.OieRuntime.register('live', (life, route) => {
         if(!window.Alpine)continue;
         window.Alpine.mutateDom(()=>{
           window.Alpine.destroyTree(scope);
+          if(scope.hasAttribute('data-avatar-compact')){
+            const template=document.querySelector('template[data-deferred-avatar-template]');
+            if(!template)return;
+            const stack=template.content.cloneNode(true);
+            stack.querySelector('[data-avatar-initials]').replaceWith(scope.querySelector('[data-avatar-initials]'));
+            scope.append(stack);
+            scope.setAttribute('x-data','{oieAvatarSrc: $el.dataset.avatarSrc}');
+            scope.removeAttribute('data-avatar-compact');
+          }
           scope.removeAttribute('x-ignore');
           scope.removeAttribute('data-inbox-avatar-deferred');
           window.Alpine.initTree(scope);

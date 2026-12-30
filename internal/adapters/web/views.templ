@@ -239,6 +239,7 @@ if v.CanResetData {
 }
 			@accounts(v)
 @newConversationPicker(v)
+@deferredAvatarTemplate()
 if !v.CompactSource {
 <div data-route-viewers>
 @quickMessageSearch(v)
@@ -1132,9 +1133,24 @@ templ profileAvatar(v view,account,address string,cfg avatar.Config){
 
 templ avatarScope(v view,account,address string,cfg avatar.Config,deferEmpty bool){
 {{ src:=v.avatarSource(account,address); deferred:=deferEmpty&&src=="" }}
+if deferred && cfg.Size==avatar.SizeSM && cfg.Border && cfg.BorderColor!="" && cfg.Status=="" {
+<div class={"oie-avatar-scope",cfg.BorderColor} data-avatar-account={account} data-avatar-address={address} data-avatar-src="" data-inbox-avatar-deferred data-avatar-compact>
+ <div class="oie-avatar-initials" data-avatar-initials>@avatar.Avatar(cfg)</div>
+</div>
+}else{
 <div class="oie-avatar-scope" data-avatar-account={account} data-avatar-address={address} data-avatar-src={src} x-data="{oieAvatarSrc: $el.dataset.avatarSrc}" x-ignore?={deferred} data-inbox-avatar-deferred?={deferred}>
 @profileAvatarContent(v,account,address,cfg)
 </div>
+}
+
+}
+
+// Empty bordered avatars share the photo layer. The individual name,
+// initials and account border stay with the original row.
+templ deferredAvatarTemplate(){
+<template data-deferred-avatar-template>
+@avatarStack(avatar.Config{Size:avatar.SizeSM,Border:true,BorderColor:"oie-avatar-inherit",RootClass:"oie-chat-avatar",SrcExpr:"oieAvatarSrc"},nil)
+</template>
 }
 
 templ profileAvatarContent(v view,account,address string,cfg avatar.Config){
@@ -1142,10 +1158,18 @@ templ profileAvatarContent(v view,account,address string,cfg avatar.Config){
  cfg.Src=v.avatarSource(account,address);cfg.SrcExpr="oieAvatarSrc"
  fallback:=cfg;fallback.Src="";fallback.SrcExpr=""
 }}
+@avatarStack(cfg,&fallback)
+}
+
+templ avatarStack(cfg avatar.Config,fallback *avatar.Config){
 <div class="oie-avatar-stack" x-data="{oieAvatarReady:false}" x-effect="oieAvatarSrc; oieAvatarReady=false" x-bind:data-avatar-ready="oieAvatarReady ? 'true' : 'false'"
  x-on:load.capture="if ($event.target.getAttribute('src') === oieAvatarSrc && $event.target.naturalWidth > 0) oieAvatarReady=true"
  x-on:error.capture="if ($event.target.getAttribute('src') === oieAvatarSrc) oieAvatarReady=false">
- <div class="oie-avatar-initials" data-avatar-initials>@avatar.Avatar(fallback)</div>
+ <div class="oie-avatar-initials" data-avatar-initials>
+ if fallback!=nil {
+  @avatar.Avatar(*fallback)
+ }
+</div>
  <template x-if="oieAvatarSrc">
   <div class="oie-avatar-photo">@avatar.Avatar(cfg)</div>
  </template>

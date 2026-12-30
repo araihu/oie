@@ -408,6 +408,7 @@ html[data-sidebar-collapsed] .oie-list-account{display:flex}
 
 /* Application-owned avatar and message composition use public components. */
 .oie-avatar-scope{display:inline-flex;flex-shrink:0}
+.oie-avatar-inherit{border-color:var(--oie-sender-color)}
 .oie-message-content{display:flex;align-items:flex-end;gap:8px}
 .oie-message-content>.oie-bubble{min-width:0;flex:1}
 .oie-sticker{width:160px;max-width:100%;min-width:0;color:var(--oie-text)}
