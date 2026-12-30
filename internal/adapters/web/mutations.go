@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -43,6 +45,22 @@ func csrfToken(w http.ResponseWriter, r *http.Request) string {
 	http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: token, Path: "/", HttpOnly: true, Secure: secureCookie(r), SameSite: http.SameSiteLaxMode})
 	return token
 }
+
+// The cookie remains HttpOnly. Give each compressed response an independent
+// presentation token so its markup never repeats the session's cookie secret.
+// Existing forms and native clients can still submit the original cookie value.
+func presentationToken(secret string) string {
+	var nonce [16]byte
+	_, _ = rand.Read(nonce[:])
+	return base64.RawURLEncoding.EncodeToString(signedNonce(secret, nonce[:]))
+}
+
+func signedNonce(secret string, nonce []byte) []byte {
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write(nonce)
+	return mac.Sum(nonce[:len(nonce):len(nonce)])
+}
+
 func validCSRF(r *http.Request) bool {
 	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		return false
@@ -56,7 +74,17 @@ func validCSRF(r *http.Request) bool {
 		token = r.Form.Get("csrf")
 	}
 	data, err := base64.RawURLEncoding.DecodeString(c.Value)
-	return err == nil && len(data) == 32 && len(token) == len(c.Value) && subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) == 1
+	if err != nil || len(data) != 32 {
+		return false
+	}
+	if len(token) == len(c.Value) {
+		return subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) == 1
+	}
+	if len(token) != base64.RawURLEncoding.EncodedLen(16+sha256.Size) {
+		return false
+	}
+	signed, err := base64.RawURLEncoding.DecodeString(token)
+	return err == nil && len(signed) == 16+sha256.Size && hmac.Equal(signed, signedNonce(c.Value, signed[:16]))
 }
 
 type mutationResult struct {

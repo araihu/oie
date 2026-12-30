@@ -75,7 +75,6 @@
         enabled = decodePreference(localStorage.getItem(preferenceKey));
       } catch { storageDenied = true; }
     }
-    const languagePicker = window.OieRuntime.region('settings').getElementById('emoji-shortcut-languages');
     const form = document.getElementById('send-message-form');
     function applyPreference() {
       if (storageDenied) {
@@ -85,6 +84,7 @@
       form?.dispatchEvent(new Event('oie:emoji-languages'));
     }
     function syncLanguagePicker() {
+      const languagePicker = window.OieRuntime.region('settings').getElementById('emoji-shortcut-languages');
       languagePicker?.dispatchEvent(new CustomEvent('combobox:load', {
         bubbles: true, detail: {id: languagePicker.id, values: enabled},
       }));
@@ -92,8 +92,8 @@
     }
     syncLanguagePicker();
     life.on(document, 'oie:settings-mounted', syncLanguagePicker);
-    life.on(languagePicker, 'combobox:change', event => {
-      if (event.detail?.id !== languagePicker.id || !Array.isArray(event.detail.values)) return;
+    life.on(document, 'combobox:change', event => {
+      if (event.detail?.id !== 'emoji-shortcut-languages' || !Array.isArray(event.detail.values)) return;
       enabled = languages.filter(lang => event.detail.values.includes(lang));
       try {
         localStorage.setItem(preferenceKey, JSON.stringify(enabled));

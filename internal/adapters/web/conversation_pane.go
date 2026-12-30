@@ -1,9 +1,14 @@
 package web
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
+
+	"github.com/a-h/templ"
 
 	"github.com/araihu/oie/internal/adapters/httpapi/engineapi"
 )
@@ -36,4 +41,32 @@ func (v view) conversationRowVersion(c engineapi.Conversation) string {
 	data, _ := json.Marshal([]any{c, v.Accounts, v.Locale})
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])
+}
+
+// Only reuse the UI below the form fields. Every submission still gets its
+// own destination, CSRF token, operation key and capability attributes.
+// Hash the actual rendered controls so new conditional markup fails closed.
+func composerContent(v view) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		var controls bytes.Buffer
+		if err := composerControls(v).Render(ctx, &controls); err != nil {
+			return err
+		}
+		key := ""
+		if v.Selected != nil && !v.Preview && v.ScheduleEdit == nil && v.FormTarget == "" && v.field("originalText") == "" {
+			digest := sha256.New()
+			_, _ = io.WriteString(digest, v.EngineID+":"+v.Selected.AccountId+":")
+			_, _ = digest.Write(controls.Bytes())
+			key = hex.EncodeToString(digest.Sum(nil))
+		}
+		reuse := key != "" && v.ComposerBase == key
+		if err := composerBoundary(key, reuse).Render(ctx, w); err != nil {
+			return err
+		}
+		if reuse {
+			return nil
+		}
+		_, err := controls.WriteTo(w)
+		return err
+	})
 }

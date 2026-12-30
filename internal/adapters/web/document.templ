@@ -41,7 +41,7 @@ if caption!="" {
 }
 }
 
-templ documentViewer(v view){
+templ iosFileViewer(v view){
 <template data-ios-file-viewer>
 <dialog id="oie-file-viewer" aria-labelledby="oie-file-title" data-filename={v.Text.AttachFile} data-loading={v.Text.SharedDownloading} data-failed={v.Text.SharedActionFailed} data-unavailable={v.Text.FilePreviewUnavailable}>
 <header class="oie-document-header">
@@ -62,6 +62,8 @@ templ documentViewer(v view){
 <iframe name="oie-file-download" title={v.Text.SharedDownload} sandbox="allow-downloads" hidden></iframe>
 </dialog>
 </template>
+}
+templ documentViewer(v view){
 <div data-document-copy hidden data-loading={v.Text.DocumentLoading} data-unsupported={v.Text.DocumentUnsupported} data-empty={v.Text.DocumentEmpty} data-page={v.Text.DocumentPage}></div>
 @modal.Dialog(modal.DialogConfig{ID:"oie-document-viewer",Title:v.Text.DocumentViewer,HeaderContent:documentHeader(v),Content:documentContent(v),FullscreenMobile:true})
 }

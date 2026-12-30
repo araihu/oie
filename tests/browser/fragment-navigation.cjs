@@ -320,6 +320,77 @@ async function assertMobileControlOwnership(page) {
       }
     }
     chats.splice(initialChats);
+    // Exercise the same-account fast path independently of the account switch
+    // scenarios below. A speculative read must not select or acknowledge a chat.
+    {
+      const context=await browser.newContext({viewport:{width:1440,height:900},locale:'en'});
+      const test=await context.newPage(),next=id(8000),requests=[],errors=[];
+      chats.push({...chats[0],id:next,title:'Another chat',address:'other@fixture'});
+      messages.push({...messages[0],id:id(8001),conversationId:next,originalText:'Separate timeline'});
+      test.on('pageerror',error=>errors.push(error.message));
+      test.on('request',r=>{if(r.headers()['x-oie-fragment']==='conversation')requests.push(r)});
+      try{
+        const response=await test.goto(base+'/?chat='+chatA+'&lang=en');
+        const markup=await response.text();
+        assert.equal(response.headers()['content-encoding'],'gzip');
+        assert(!markup.includes('id="settings-body"')&&!markup.includes('id="new-conversation-picker"'));
+        await test.waitForFunction(()=>window.OieRuntime?.generation>0&&window.OieEvents?.connected);
+        await test.locator('#message-composer').fill('Keep this draft in its own chat');
+        const effects=state.effects;
+        await test.evaluate(()=>{window.originalNodes=['conversation-pane','send-message-form','message-composer'].map(id=>document.getElementById(id))});
+        const link=test.locator('#conversation-list a[data-conversation-id="'+next+'"]');
+        const prepared=test.waitForResponse(r=>r.request().headers()['x-oie-intent']==='conversation');
+        await link.focus();
+        const fragment=await (await prepared).text();
+        assert(fragment.includes('data-reuse-controls')&&!fragment.includes('id="message-composer"'));
+        assert.equal(await test.locator('#conversation-pane').getAttribute('data-conversation-id'),chatA);
+        assert.equal(state.effects,effects);
+        await link.press('Enter');
+        await test.waitForFunction(chat=>document.body.dataset.conversationId===chat,next);
+        assert.equal(requests.length,1,'selection consumes the prepared request');
+        assert(await test.evaluate(()=>originalNodes.every(n=>n.isConnected)));
+        assert.equal(await test.locator('#message-composer').inputValue(),'');
+        assert.equal(await test.locator('#send-message-form [name=conversationId]').inputValue(),next);
+        const back=test.locator('#conversation-list a[data-conversation-id="'+chatA+'"]');
+        const stale=test.waitForResponse(r=>r.request().headers()['x-oie-intent']==='conversation');
+        await back.focus();
+        await (await stale).finished();
+        emit('conversation.updated',{conversation:chats[0]});
+        await test.waitForFunction(cursor=>window.OieEvents.latest(document.body.dataset.eventCursor)===cursor,engine+':'+state.seq);
+        await back.evaluate(node=>node.click());
+        await test.waitForFunction(chat=>document.body.dataset.conversationId===chat,chatA);
+        assert.equal(requests.length,3,'a new event invalidates the prepared response');
+        await until(async()=>await test.locator('#message-composer').inputValue()==='Keep this draft in its own chat','restored fast path draft');
+        // Opening twice while the panel is in flight shares a read. Escape
+        // must cancel the pending open even when the response arrives later.
+        let release,reads=0;
+        const waiting=new Promise(resolve=>{release=resolve});
+        await test.route('**/*',async route=>{
+          if(route.request().headers()['x-oie-fragment']==='panel-settings'){
+            reads++;
+            await waiting;
+          }
+          await route.continue();
+        });
+        const openSettings=()=>test.evaluate(()=>document.dispatchEvent(new CustomEvent('drawer:open',{bubbles:true,detail:{id:'settings'}})));
+        await openSettings();
+        await openSettings();
+        await until(()=>reads>0,'pending settings request');
+        await test.keyboard.press('Escape');
+        release();
+        await test.locator('#settings-body').waitFor({state:'attached'});
+        const settings=test.getByRole('dialog',{name:'Settings',exact:true});
+        assert(!await settings.isVisible(),'cancelled open stayed closed');
+        await openSettings();
+        await settings.waitFor({state:'visible'});
+        assert.equal(reads,1);
+        assert.deepEqual(errors,[]);
+      }finally{
+        await context.close();chats.pop();messages.pop();
+        await until(()=>streams.size===0,'speculative navigation stream disposed');
+      }
+    }
+
     findings.push('Returning from Media restores the inbox DOM and scroll on the first frame, with zero inbox reads when unchanged and one after an incoming message');
     {
     const retainedCount=messages.length;

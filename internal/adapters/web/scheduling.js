@@ -8,18 +8,18 @@ window.OieRuntime.register('scheduling', life => {
       return value === 'HD' || value === 'OG' ? value : 'SD';
     } catch { return 'SD'; }
   }
-  const qualitySetting = window.OieRuntime.region('settings').querySelector('[data-media-default]');
-  if (qualitySetting) {
-    const syncQuality = () => {
-      qualitySetting.value = preferredQuality();
-      qualitySetting.dispatchEvent(new Event('input', {bubbles: true}));
-    };
-    syncQuality();
-    life.on(document, 'oie:settings-mounted', syncQuality);
-    life.on(qualitySetting, 'change', () => {
-      try { localStorage.setItem(qualityKey, qualitySetting.value); } catch { /* Storage unavailable. */ }
-    });
+  function syncQuality() {
+    const control = window.OieRuntime.region('settings').querySelector('[data-media-default]');
+    if (!control) return;
+    control.value = preferredQuality();
+    control.dispatchEvent(new Event('input', {bubbles: true}));
   }
+  syncQuality();
+  life.on(document, 'oie:settings-mounted', syncQuality);
+  life.on(document, 'change', event => {
+    if (!event.target.matches('[data-media-default]')) return;
+    try { localStorage.setItem(qualityKey, event.target.value); } catch { /* Storage unavailable. */ }
+  });
   const filter = document.querySelector('[data-schedule-filter]');
   if (filter) {
     const id = 'schedule-conversation';

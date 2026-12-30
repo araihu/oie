@@ -115,7 +115,11 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   assert.equal(await page.locator('[data-toast-container]').getByText(/Opening…|Abrindo…/).count(),0);
  };
  const click=async(chat)=>{const row=page.locator('#conversation-list a[data-conversation-id="'+chat.id+'"]');await row.scrollIntoViewIfNeeded();const top=await page.locator('#conversation-list').evaluate(node=>node.scrollTop);const generation=await page.evaluate(()=>window.OieRuntime.generation);await row.click();await until(async()=>await page.evaluate(()=>window.OieRuntime.generation)>generation,'conversation settled');await ready(chat);if(await page.locator('#conversation-list').isVisible())assert.equal(await page.locator('#conversation-list').evaluate(node=>node.scrollTop),top);assert(await page.evaluate(()=>window.savedList===document.getElementById('conversation-list')&&window.savedApp===document.getElementById('oie-app')&&window.savedSidebar===document.querySelector('.oie-sidebar')));assert.equal(await row.getAttribute('aria-current'),'true');assert.equal(await page.locator('#oie-avatar-data').count(),1);assert.equal(await page.locator('#oie-star-data').count(),1);assert.equal(await page.locator('#chat-info-content').count(),0);
-  assert.equal(await page.locator('[data-chat-slot="details"]').evaluate(slot=>slot.content.querySelector('#chat-info-content').dataset.detailsConversation),chat.id);
+  const details=await page.locator('[data-chat-slot="details"]').evaluate(slot=>({
+   chat:slot.closest('#conversation-pane').dataset.conversationId,
+   remote:slot.hasAttribute('data-panel-remote'),children:slot.content.childElementCount,
+  }));
+  assert.deepEqual(details,{chat:chat.id,remote:true,children:0},'details belong to this chat and stay deferred');
   assert.equal(await page.locator('#sender-content,#message-history-content,[data-conversation-schedules],[data-schedule-dialog],#media-quality-dialog,[data-draft-video-dialog]').count(),0);
   return top};
  try{
@@ -272,10 +276,13 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   const failureURL=url=>url.searchParams.get('chat')===a.id;
   let releaseFailure;
   const failureGate=new Promise(resolve=>releaseFailure=resolve);
-  await page.route(failureURL,async route=>{
+  // Both the speculative read and the normal fallback must fail to
+  // simulate an unavailable conversation.
+  const failConversation=async route=>{
    await failureGate;
    await route.fulfill({status:503,body:'unavailable'});
-  },{times:1});
+  };
+  await page.route(failureURL,failConversation);
   const beforeFailure=await page.evaluate(()=>{window.failedOpenPane=document.getElementById('conversation-pane');return location.href});
   await page.locator('#conversation-list a[data-conversation-id="'+a.id+'"]').click();
   const preferenceFeedback=page.locator('.oie-conversation-preference-feedback');
@@ -293,6 +300,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   assert(await page.evaluate(()=>window.failedOpenPane===document.getElementById('conversation-pane')&&window.savedList===document.getElementById('conversation-list')&&!document.getElementById('message-timeline').inert));
   assert.equal(await preferenceFeedback.evaluate(node=>node.inert),false);
   assert.equal(page.url(),beforeFailure);
+  await page.unroute(failureURL,failConversation);
   const savedChatScroll=await page.locator('#message-timeline').evaluate(node=>{
    node.scrollTop=Math.floor((node.scrollHeight-node.clientHeight)/2);
    return node.scrollTop;

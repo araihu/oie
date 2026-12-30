@@ -101,11 +101,24 @@ versions without Set-Cookie can keep this private cache policy after the
 hosted guard. Signed-out failures and personalized responses stay `no-store`.
 The offline worker retains its own unversioned shell and revision check. This optimization excludes the
 initial HTML document, API responses, event streams and user content.
-Conversation fragments and timeline pages negotiate gzip separately while
-remaining `no-store`. Timeline responses containing the request token stay
-uncompressed. Closed settings, conversation creation and viewer controls
-travel in the document as inert templates and mount on first use without
-another request.
+Workspace GETs negotiate gzip while remaining `no-store`. Compressed pages
+use a different signed form token for each response. The stable request
+secret stays in the HttpOnly cookie. Cross-site loads and clients without
+gzip get uncompressed HTML. Timeline pages negotiate gzip separately and
+stay uncompressed when they contain the request token.
+
+In an active chat, closed drawers, the conversation picker, quick search
+and media viewers load as server-rendered fragments on intent or first use.
+Direct drawer links and recovery pages can still render their controls inline.
+A failed panel read can be retried. Navigation invalidates pending opens.
+
+With a connected event stream the inbox can prepare one conversation GET
+on pointer or keyboard intent. The response is single-use for up to 1.8
+seconds. A changed event cursor, row version, scope or disconnected stream
+forces a normal request. The prepared read does not mark messages read.
+The browser also sends the key of its pristine composer controls. A matching
+response can omit those controls while still supplying the new destination,
+permissions and form fields. Busy forms are detached on navigation.
 
 ### Paired browser benchmark
 
