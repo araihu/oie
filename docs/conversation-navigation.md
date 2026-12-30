@@ -118,6 +118,9 @@ The browser fixture also checks that the composer and visible inbox footer reach
 the viewport bottom for short and overflowing conversations, across desktop,
 tablet and mobile sizes. The timeline scrolls independently of the page.
 
+See the [browser performance plan](performance-plan.md) for the rc.65 baseline
+and proposed changes to conversation rendering and runtime ownership.
+
 ## Main-session integration
 
 Integrated into `codex/message-previews`, retaining the newer sidebar startup
