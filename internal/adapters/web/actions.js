@@ -2,6 +2,30 @@ window.OieRuntime.register('actions', life => {
  'use strict';
  let active;
 
+ // Keep a real trigger in the tab order. Reuse the public button's styling
+ // and icon from the menu template when a pointer or keyboard reveals it.
+ const triggerSource = document.querySelector('template[data-message-template="menu"]')?.content.querySelector('[data-message-menu-trigger]');
+ const alwaysVisible = matchMedia('(hover:none),(pointer:coarse)');
+ function reveal(trigger) {
+  if (!triggerSource || !trigger || trigger.firstElementChild) return;
+  trigger.className = triggerSource.className;
+  trigger.append(triggerSource.firstElementChild.cloneNode(true));
+ }
+ function revealRow(event) {
+  const row = event.target.closest?.('#message-timeline [data-message-id]');
+  if (row && !row.contains(event.relatedTarget)) reveal(row.querySelector('[data-message-menu-trigger]'));
+ }
+ function revealVisible() {
+  const selector = alwaysVisible.matches ? '[data-message-id]' : '[data-message-id]:is(:hover,:focus-within)';
+  for (const trigger of document.querySelectorAll('#message-timeline '+selector+' [data-message-menu-trigger]:empty')) reveal(trigger);
+ }
+ life.on(document,'pointerover',revealRow,true);
+ life.on(document,'focusin',event=>reveal(event.target.closest?.('[data-message-menu-trigger]')),true);
+ life.on(alwaysVisible,'change',revealVisible);
+ life.on(document,'oie:timeline-content',revealVisible);
+ life.on(document,'oie:timeline-latest',revealVisible);
+ revealVisible();
+
  function disposeMenu() {
   if (!active) return;
   const {slot, root, trigger, observer, request} = active;
@@ -22,8 +46,10 @@ window.OieRuntime.register('actions', life => {
 
  function openMenu(event) {
   const trigger = event.target.closest?.('[data-message-menu-trigger]');
-  const slot = trigger?.closest('[data-menu-url]');
-  if (!slot || active?.root.contains(trigger) || !window.Alpine) return;
+  const slot = trigger?.closest('[data-message-menu-slot]');
+  const pane = slot?.closest('#conversation-pane');
+  if (!pane?.dataset.menuBase || active?.root.contains(trigger) || !window.Alpine) return;
+  reveal(trigger);
   const controls = window.OieRuntime.messageControls('menu', slot.dataset.messageMenuSlot);
   if (!controls) return;
   const root = controls.firstElementChild;
@@ -32,7 +58,9 @@ window.OieRuntime.register('actions', life => {
   event.preventDefault();
   event.stopImmediatePropagation();
   disposeMenu();
-  extra.setAttribute('hx-get', slot.dataset.menuUrl);
+  const url = new URL(pane.dataset.menuBase, location.origin);
+  url.searchParams.set('messageId', slot.dataset.messageMenuSlot);
+  extra.setAttribute('hx-get', url.pathname + url.search);
   panel.append(extra);
   const retry = root.querySelector('[id^="retry-menu-"]');
   retry.hidden = true;

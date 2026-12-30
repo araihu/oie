@@ -39,7 +39,10 @@ window.OieRuntime.register('reactions',life=>{
   }
   // A refresh can retain the active row or omit rows from older pages.
   const live=document.querySelector('[data-reaction-source="'+CSS.escape(id)+'"]');
-  if(live)live.dataset.reactionState=JSON.stringify(s??null);
+  if(live){
+   delete live.dataset.reactionEmptyTarget;
+   live.dataset.reactionState=JSON.stringify(s??null);
+  }
   if(s)snapshots.set(id,s);
  }
  function read(root,startedAt=performance.now(),liveRefresh=false,rows){
@@ -56,12 +59,19 @@ window.OieRuntime.register('reactions',life=>{
     }
    }
   }
-  for(const region of root.querySelectorAll('[data-reaction-source][data-reaction-state]')){
+  for(const region of root.querySelectorAll('[data-reaction-source]')){
    const id=region.dataset.reactionSource;
    if(!uuid(id))continue;
    restore(id);
    let incoming;
-   try{incoming=JSON.parse(region.dataset.reactionState)}catch{}
+   if(region.hasAttribute('data-reaction-empty-target')){
+    const row=region.closest('[data-message-id]')?.dataset;
+    incoming={messageId:row?.messageId,accountId:row?.messageAccount,conversationId:row?.messageConversation,
+     eligible:false,reason:'target_unavailable',maxEmojis:Number(region.dataset.reactionEmptyTarget),
+     actors:[],items:[],ownEmojis:[],revisionId:null,ownRevisionId:null};
+   }else{
+    try{incoming=JSON.parse(region.dataset.reactionState)}catch{}
+   }
    const valid=validSnapshot(incoming,id),previous=snapshots.get(id);
    if(!room&&!valid)continue;
    let s=valid?incoming:previous;

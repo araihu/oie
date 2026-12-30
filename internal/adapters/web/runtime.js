@@ -105,8 +105,15 @@
   window.htmx?.process(control);
   return control;
  }
+ // A plain paragraph already holds the exact display text. Formatted
+ // projections still carry their independent, unrendered source.
+ function presentationText(node){
+  if(!node)return '';
+  if(node.matches('p[data-rendered-message][data-original-message]'))return node.textContent;
+  return JSON.parse(node.dataset.presentationVersion??'""');
+ }
  function queryRows(rows,selector){
   return rows ? rows.flatMap(row=>[...row.querySelectorAll(selector)]) : document.querySelectorAll(selector);
  }
- window.OieRuntime={memory,queryRows,messageControls,mountChatControl,onIOSFileOpen,request,saveFile,register,start,stop,get generation(){return generation}};
+ window.OieRuntime={memory,queryRows,presentationText,messageControls,mountChatControl,onIOSFileOpen,request,saveFile,register,start,stop,get generation(){return generation}};
 })();

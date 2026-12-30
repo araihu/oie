@@ -321,7 +321,7 @@
         if (messageAccount !== accountId || messageConversation !== conversationId) return [];
         const withdrawn = node.querySelector('[data-message-retracted], [data-message-moderated]');
         const presentation = node.querySelector('[data-message-presentation]');
-        const text = withdrawn ? '' : JSON.parse(presentation?.dataset.presentationVersion ?? '""');
+        const text = withdrawn ? '' : window.OieRuntime.presentationText(presentation);
         if (!text && !withdrawn) return [];
         return [{
           id: messageId, sender: messageSenderName, date: createdAt, text,

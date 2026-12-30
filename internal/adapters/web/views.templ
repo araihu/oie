@@ -1207,8 +1207,12 @@ templ messageBubbleBody(v view,m messageView,grouped bool){
 <div class={"oie-message-body",templ.KV("oie-message-body-compact",m.IsOwn||grouped)} data-message-bubble={m.Id}>
 if m.Moderation==nil && m.Retraction==nil {
 @messageReactionShortcut(v,m)
-<div class="oie-message-menu-slot oie-message-menu" data-message-menu-slot={m.Id} data-menu-url={v.messageMenuURL(m)}>
+<div class="oie-message-menu-slot oie-message-menu" data-message-menu-slot={m.Id}>
+if v.ScriptFragment {
+<button type="button" class="oie-menu-chevron" data-message-menu-trigger={m.Id} aria-label={v.Text.MessageActions} title={v.Text.MessageActions} aria-haspopup="menu" aria-expanded="false"></button>
+}else{
 @messageMenuTrigger(v,m.Id)
+}
 </div>
 }
 <div class="oie-message-body-content">
@@ -1346,10 +1350,10 @@ for _,item:=range v.MessageAudio[m.Id] {
 
 templ messageTextAndPreviews(v view,m messageView){
 {{ scope := invitationScope{m.AccountId,m.ConversationId,v.Locale} }}
-<div data-message-presentation data-presentation-known={strconv.FormatBool(m.PresentationKnown)} data-presentation-version={originalMessageJSON(m.presentationText())} data-search-source-digest={searchSourceDigest(m.OriginalText)}>
 if m.singleParagraph(ctx) {
-<p class="oie-plain-fallback" data-rendered-message data-original-message>{m.presentationText()}</p>
+<p class="oie-plain-fallback" data-message-presentation data-presentation-known={strconv.FormatBool(m.PresentationKnown)} data-search-source-digest={searchSourceDigest(m.OriginalText)} data-rendered-message data-original-message>{m.presentationText()}</p>
 }else{
+<div data-message-presentation data-presentation-known={strconv.FormatBool(m.PresentationKnown)} data-presentation-version={originalMessageJSON(m.presentationText())} data-search-source-digest={searchSourceDigest(m.OriginalText)}>
 <div class="oie-rendered-message" data-rendered-message>
 if m.Formatted!=nil {
 @m.Formatted
@@ -1358,13 +1362,13 @@ if m.Formatted!=nil {
 }
 </div>
 <div class="oie-original-message" data-original-message>@plainRoomLinks(m.presentationText(),scope)</div>
-}
 if !v.Preview {
 	for _, address := range m.RoomInvitations {
 		@roomInvitationCard(v, scope, address)
 	}
 }
 </div>
+}
 if len(v.MessagePreviews[m.Id]) > 0 {
 <div class="oie-message-previews" data-message-previews={m.Id}>
 if len(v.imagePreviews(m.Id)) > 0 {

@@ -231,6 +231,11 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
    window.selectionObserver.observe(document.getElementById('conversation-list'),{subtree:true,attributes:true,attributeFilter:['aria-current']});
   });
   await click(b);
+  const deferredTrigger=page.locator('#message-timeline [data-message-menu-trigger]').first();
+  assert.equal(await deferredTrigger.locator('svg').count(),0,'a hidden menu needs only its accessible trigger');
+  await deferredTrigger.focus();
+  assert.equal(await deferredTrigger.locator('svg').count(),1);
+  assert.equal(await page.locator('[data-message-menu-slot] [role=menu]').count(),0);
   assert.deepEqual(await page.evaluate(()=>window.mounts),{shell:1,pane:2,cleanups:0},
    'replacing only the pane keeps shell listeners alive');
   assert.deepEqual(await page.evaluate(()=>{window.settingsObserver.disconnect();return window.settingsWrites;}),[],
@@ -318,7 +323,8 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   b.latestMessagePageCount=1;
   const liveTop=await page.locator('#conversation-list').evaluate(node=>node.scrollTop);chats[8].lastMessage='Updated live preview';emit('conversation.updated');await until(async()=>await page.locator('#conversation-list').textContent().then(text=>text.includes('Updated live preview')),'changed inbox data updates');assert(await page.evaluate(()=>window.savedList===document.getElementById('conversation-list')));assert.equal(await page.locator('#conversation-list').evaluate(node=>node.scrollTop),liveTop);assert.equal(await page.evaluate(()=>window.documentToken),token);assert.equal(requests.filter(request=>request.kind==='document').length,startDocuments);assert(requests.some(request=>request.headers['x-oie-fragment']==='conversation'));
   await opened.context.close();await until(()=>streams.size===0,'desktop stream closed');
-  opened=await fresh({viewport:{width:390,height:844}});page=opened.page;await page.goto(base+'/?lang=en&theme=dark');await until(async()=>await page.locator('#conversation-list').isVisible(),'mobile inbox');await page.evaluate(()=>{window.savedList=document.getElementById('conversation-list');window.savedApp=document.getElementById('oie-app');window.savedSidebar=document.querySelector('.oie-sidebar')});const mobileTop=await click(b);assert.equal(await page.locator('.oie-list-pane').isVisible(),false);const beforeBack=requests.length;
+  opened=await fresh({viewport:{width:390,height:844},hasTouch:true});page=opened.page;await page.goto(base+'/?lang=en&theme=dark');await until(async()=>await page.locator('#conversation-list').isVisible(),'mobile inbox');await page.evaluate(()=>{window.savedList=document.getElementById('conversation-list');window.savedApp=document.getElementById('oie-app');window.savedSidebar=document.querySelector('.oie-sidebar')});const mobileTop=await click(b);assert.equal(await page.locator('.oie-list-pane').isVisible(),false);const beforeBack=requests.length;
+  assert.equal(await page.locator('#message-timeline [data-message-menu-trigger] svg').count(),1,'touch controls show the icon immediately');
   await page.locator('.oie-back-button').click();await until(async()=>await page.locator('#conversation-list').isVisible(),'mobile back');assert.equal(await page.locator('#conversation-list').evaluate(node=>node.scrollTop),mobileTop);assert(await page.evaluate(()=>window.savedList===document.getElementById('conversation-list')));
   assert.equal(new URL(page.url()).searchParams.get('inbox'),'1');
   assert.equal(await page.locator('#message-timeline').count(),0);

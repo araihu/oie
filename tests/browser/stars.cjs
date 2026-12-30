@@ -87,7 +87,7 @@ function thumbnail(color,width=8,height=8){
   const requested=Promise.withResolvers(),releaseMenu=Promise.withResolvers();
   await recovery.route('**/ui/message-menu?*',async route=>{
    const response=await route.fetch();
-   requested.resolve();
+   requested.resolve(route.request().url());
    await releaseMenu.promise;
    await route.fulfill({response});
   });
@@ -109,7 +109,8 @@ function thumbnail(color,width=8,height=8){
   await recovery.close();
   const panels=a.locator('[data-message-menu-slot] [role="menu"]');
   assert.equal(await panels.count(),0);
-  const menuURL=new URL(await sourceRow(a,first).locator('[data-menu-url]').getAttribute('data-menu-url'),base);
+  assert.equal(await a.locator('[data-message-menu-slot][data-menu-url]').count(),0);
+  const menuURL=new URL(await requested.promise);
   for(const [field,value,status] of [['messageId','invalid',400],['accountId',id(999),404],['engineId',id(999),409],['messageId',id(999),404]]){
    const url=new URL(menuURL);url.searchParams.set(field,value);
    assert.equal((await context.request.get(url.href)).status(),status);

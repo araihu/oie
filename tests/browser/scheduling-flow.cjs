@@ -139,6 +139,7 @@ async function schedulingFlow({base, api, until, alicePage, bobPage, alice, bob,
   await alicePage.locator('[data-attachment-picker]').setInputFiles(attachment);
   await alicePage.getByRole('link', {name: attachment.name, exact: true}).waitFor();
   await stable(alicePage, beforeStage);
+  assert.equal(await alicePage.locator(preview).count(), 0, 'the schedule dialog mounts on first review');
   await openMenu(alicePage, 'More options');
   await alicePage.getByRole('menuitem', {name: 'Schedule message'}).click();
   const dialog = alicePage.locator(preview);
