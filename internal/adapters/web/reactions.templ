@@ -7,7 +7,6 @@ import (
  "github.com/araihu/goshtoso/components/button"
  "github.com/araihu/goshtoso/components/icon/heroicons"
  "github.com/araihu/goshtoso/components/popover"
- "github.com/araihu/goshtoso/components/tooltip"
  "github.com/araihu/goshtoso/components/spinner"
 )
 
@@ -44,17 +43,21 @@ templ reactionDetails(v view,m messageView){
 }
 
 templ messageReactionShortcut(v view,m messageView){
-<div class="oie-reaction-shortcut-slot" data-reaction-shortcut-slot={m.Id} hidden={ !v.reactionAllowed(m.Id) }>
-@tooltip.Tooltip("react-shortcut-tip-"+m.Id,v.Text.ReactMessage,tooltip.WithTrigger(reactionShortcutButton(v,m)),tooltip.WithPortal(true))
-</div>
+if v.reactionAllowed(m.Id) {
+@reactionShortcutButton(v,m.Id)
+}
 }
 
-templ reactionShortcutButton(v view,m messageView){
-@button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithRootClass("oie-reaction-shortcut"),button.WithAttrs(templ.Attributes{"data-reaction-open":m.Id,"aria-label":v.Text.ReactMessage,"aria-haspopup":"dialog","aria-controls":"oie-reaction-quick","aria-expanded":"false"})) {@glyph(heroicons.Icon16SolidFaceSmile)}
+templ reactionShortcutButton(v view,id string){
+<div class="oie-reaction-shortcut-slot" data-reaction-shortcut-slot={id}>
+<button type="button" class="oie-reaction-shortcut" data-reaction-open={id} aria-label={v.Text.ReactMessage} aria-haspopup="dialog" aria-controls="oie-reaction-quick" aria-expanded="false">@glyph(heroicons.Icon16SolidFaceSmile)</button>
+</div>
 }
 
 templ reactionPicker(v view){
 if v.Section=="chats" || v.Section=="archived" {
+<template data-message-template="reaction-shortcut">@reactionShortcutButton(v,"oie-message-placeholder")</template>
+<div id="oie-reaction-tip" role="tooltip" popover="manual" hidden>{v.Text.ReactMessage}</div>
 <section id="oie-reaction-quick" popover="manual" hidden role="dialog" aria-label={v.Text.ReactMessage}>
 <div class="oie-reaction-quick-row">
 for _, choice:=range reactionQuickChoices(v.Text) {
