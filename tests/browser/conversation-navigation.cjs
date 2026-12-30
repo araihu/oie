@@ -212,6 +212,12 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
    for(const section of document.querySelectorAll('[data-settings-page]')){
     window.settingsObserver.observe(section,{attributes:true,attributeFilter:['hidden']});
    }
+   window.mounts={shell:0,pane:0,cleanups:0};
+   OieRuntime.register('shell-probe',life=>{
+    window.mounts.shell++;
+    life.cleanup(()=>window.mounts.cleanups++);
+   },{shell:true});
+   OieRuntime.register('pane-probe',()=>window.mounts.pane++);
    window.selectionWrites=[];
    window.selectionObserver=new MutationObserver(records=>{
     for(const record of records)window.selectionWrites.push(record.target.dataset.conversationId);
@@ -219,6 +225,8 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
    window.selectionObserver.observe(document.getElementById('conversation-list'),{subtree:true,attributes:true,attributeFilter:['aria-current']});
   });
   await click(b);
+  assert.deepEqual(await page.evaluate(()=>window.mounts),{shell:1,pane:2,cleanups:0},
+   'replacing only the pane keeps shell listeners alive');
   assert.deepEqual(await page.evaluate(()=>{window.settingsObserver.disconnect();return window.settingsWrites;}),[],
    'switching chats leaves the closed settings pages untouched');
   const selectionWrites=await page.evaluate(()=>{window.selectionObserver.disconnect();return window.selectionWrites;});
