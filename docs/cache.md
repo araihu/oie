@@ -63,7 +63,7 @@ ends before transferring the body. HEAD retains metadata without a body.
 | Document source ranges and inline originals | With valid engine scope and a provider ETag, `private, no-cache`; browser storage is allowed but each reuse requires revalidation. Downloads, missing scope/validators and failures remain `no-store`. |
 | Retained avatars | Existing private immutable hash URLs, now using the shared HTTP decorator. |
 | Retained image previews, site icons and video posters | Same private immutable hash policy through the shared image handler. |
-| UI scripts/styles and cache runtime | Content ETag plus `no-cache`, permitting browser 304 while checking deployments and development rebuilds. |
+| UI scripts/styles and cache runtime | Content ETag and revalidation for mutable aliases. Exact digest URLs use private immutable storage. |
 | PDF.js display/worker/font assets | Same shared revalidation decorator. |
 | Emoji scripts/styles and localized catalogs | Content ETag plus shared revalidation; catalogs previously had no ETag. |
 | Conversation pages, SSE, presence, capability snapshots, pending sends and account state | Excluded. Fresh mutable state retains its existing behavior. |
@@ -84,8 +84,17 @@ The two representations vary on `Accept-Encoding` and each has a strong
 ETag computed from its own bytes. Byte ranges use the identity representation.
 Query strings and missing paths do not create cache entries.
 
-Existing freshness and access rules still apply. In particular, hosted browser
-routes keep their outer `no-store` policy. This optimization excludes the
+The main document references Oiê scripts and styles with a digest of their
+identity bytes. Nested startup imports and the wallpaper carry their own
+digests before the parent is hashed. The exact version gets a private,
+immutable one-year lifetime. Unknown, duplicate or stale versions revalidate.
+Development pages retain mutable aliases. A change of runtime between local
+and hosted modes also changes its URL.
+
+Hosted sessions still authorize each network request. Only verified static
+versions without Set-Cookie can keep this private cache policy after the
+hosted guard. Signed-out failures and personalized responses stay `no-store`.
+The offline worker retains its own unversioned shell and revision check. This optimization excludes the
 initial HTML document, API responses, event streams and user content.
 Conversation fragments keep their separate compression path.
 

@@ -27,7 +27,7 @@ func staticAsset(policy cachehttp.Policy, contentType string, data []byte) http.
 	compressed := sync.OnceValues(func() ([]byte, string) {
 		return compressStatic(kind, data)
 	})
-	return policy.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Type", contentType)
 		body, etag := data, tag
@@ -49,7 +49,20 @@ func staticAsset(policy cachehttp.Policy, contentType string, data []byte) http.
 		}
 		h.Set("Content-Length", strconv.Itoa(len(body)))
 		_, _ = w.Write(body)
-	}))
+	})
+	regular := policy.Wrap(serve)
+	if policy != cachehttp.Revalidate {
+		return regular
+	}
+	immutable := cachehttp.PrivateImmutable.Wrap(serve)
+	version := assetVersion(data)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery == version {
+			immutable.ServeHTTP(w, r)
+			return
+		}
+		regular.ServeHTTP(w, r)
+	})
 }
 
 func compressStatic(kind string, data []byte) ([]byte, string) {
@@ -110,23 +123,68 @@ func GoshtosoAssets() http.Handler {
 	})
 }
 
-func uiAsset(contentType string, data []byte) http.Handler {
-	return staticAsset(cachehttp.Revalidate, contentType, data)
+// Version the exact bytes delivered to the browser. When a nested import
+// changes, the containing file must acquire a new URL as well.
+func assetVersion(data []byte) string {
+	return "v=" + strings.Trim(cachehttp.Digest(data), `"`)
+}
+
+func linkAsset(source []byte, name string, dependency []byte) []byte {
+	return bytes.ReplaceAll(source, []byte("'"+name+"'"), []byte("'"+name+"?"+assetVersion(dependency)+"'"))
+}
+
+type browserAsset struct {
+	version string
+	http.Handler
+}
+
+func uiAsset(contentType string, data []byte) *browserAsset {
+	return &browserAsset{assetVersion(data), staticAsset(cachehttp.Revalidate, contentType, data)}
+}
+
+func browserFile(name string, hosted bool) *browserAsset {
+	if hosted && name == "/ui/runtime.js" {
+		return hostedRuntimeAsset
+	}
+	if a := uiAssets[name]; a != nil {
+		return a
+	}
+	if a := emojiAssets[name]; a != nil {
+		return a
+	}
+	if !hosted {
+		return offlineAssets[name]
+	}
+	return nil
+}
+
+func (v view) assetURL(name string) string {
+	if asset := browserFile(name, v.HostedSignIn); asset != nil && v.DevBuildID == "" {
+		return name + "?" + asset.version
+	}
+	return name
+}
+
+// IsHostedAssetVersion only recognizes compiled, account-independent files.
+// Authorization still runs before serving a hosted browser request.
+func IsHostedAssetVersion(r *http.Request) bool {
+	a := browserFile(r.URL.Path, true)
+	return a != nil && r.URL.RawQuery == a.version && (r.Method == "GET" || r.Method == "HEAD")
 }
 
 var hostedRuntimeAsset = uiAsset("text/javascript", hostedRuntimeScript)
 
-var uiAssets = map[string]http.Handler{
+var uiAssets = map[string]*browserAsset{
 	"/ui/draft-link-preview.js":       uiAsset("text/javascript", draftLinkPreviewScript),
 	"/ui/draft-link-preview.css":      uiAsset("text/css", draftLinkPreviewStylesheet),
 	"/ui/message-retractions.js":      uiAsset("text/javascript", messageRetractionsScript),
 	"/ui/forwarding.js":               uiAsset("text/javascript", forwardingScript),
-	"/ui/scheduling.js":               uiAsset("text/javascript", schedulingScript),
+	"/ui/scheduling.js":               uiAsset("text/javascript", linkAsset(linkAsset(schedulingScript, "/ui/wavesurfer/player.mjs", waveSurferPlayer), "/ui/wavesurfer/record.mjs", waveSurferRecorder)),
 	"/ui/scheduling.css":              uiAsset("text/css", schedulingStylesheet),
 	"/ui/wavesurfer/LICENSE":          uiAsset("text/plain; charset=utf-8", waveSurferLicense),
 	"/ui/wavesurfer/player.mjs":       uiAsset("text/javascript", waveSurferPlayer),
 	"/ui/wavesurfer/record.mjs":       uiAsset("text/javascript", waveSurferRecorder),
-	"/ui/message-audio.js":            uiAsset("text/javascript", messageAudioScript),
+	"/ui/message-audio.js":            uiAsset("text/javascript", linkAsset(messageAudioScript, "/ui/wavesurfer/player.mjs", waveSurferPlayer)),
 	"/ui/audio-duration.js":           uiAsset("text/javascript", audioDurationScript),
 	"/ui/sidebar.js":                  uiAsset("text/javascript", sidebarScript),
 	"/ui/masonry.js":                  uiAsset("text/javascript", masonryScript),
@@ -146,7 +204,7 @@ var uiAssets = map[string]http.Handler{
 	"/ui/room-archive.js":             uiAsset("text/javascript", roomArchiveScript),
 	"/ui/timeline.js":                 uiAsset("text/javascript", timelineScript),
 	"/ui/timeline.css":                uiAsset("text/css", timelineStylesheet),
-	"/ui/cache.js":                    uiAsset("text/javascript", cacheScript),
+	"/ui/cache.js":                    uiAsset("text/javascript", linkAsset(cacheScript, "/ui/cache/lru-cache.min.mjs", cacheLibrary)),
 	"/ui/cache/LICENSE.md":            uiAsset("text/plain; charset=utf-8", cacheLibraryLicense),
 	"/ui/cache/lru-cache.min.mjs":     uiAsset("text/javascript", cacheLibrary),
 	"/ui/documents.js":                uiAsset("text/javascript", documentsScript),
