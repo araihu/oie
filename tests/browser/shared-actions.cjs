@@ -403,8 +403,9 @@ function png(){const crc=b=>{let n=0xffffffff;for(const v of b){n^=v;for(let j=0
    await page.mouse.move(0,0);const normal=await copy.evaluate(painted);await copy.hover();const hover=await copy.evaluate(painted);
    const cursorState=await copy.evaluate(el=>({cursor:getComputedStyle(el).cursor,connected:el.isConnected,root:el.getRootNode().nodeName,parent:el.parentElement?.outerHTML.slice(0,150),className:el.className}));assert.equal(cursorState.cursor,'pointer',JSON.stringify({width,mode,...cursorState}));
    assert(normal.reduce((sum,v,i)=>sum+Math.abs(v-hover[i]),0)>20,`${width}/${mode}: visible painted hover`);
-   await page.mouse.move(0,0);await trigger.focus();await page.keyboard.press('Tab');
-   assert.equal(await copy.evaluate(el=>document.activeElement===el&&el.matches(':focus-visible')),true);
+   await page.mouse.move(0,0);await trigger.press('Tab');
+   await until(()=>copy.evaluate(el=>document.activeElement===el&&el.matches(':focus-visible')),
+    `${width}/${mode}: Tab moves visible focus from the trigger to Copy`);
    const focus=await copy.evaluate(painted);assert(normal.reduce((sum,v,i)=>sum+Math.abs(v-focus[i]),0)>20,`${width}/${mode}: visible keyboard focus`);
    await page.keyboard.press('Escape');await copy.waitFor({state:'hidden'});await until(async()=>await trigger.evaluate(el=>el===document.activeElement),'message menu restores trigger focus');
   }

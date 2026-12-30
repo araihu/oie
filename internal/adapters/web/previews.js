@@ -1,8 +1,8 @@
 window.OieRuntime.register('previews', life => {
   'use strict';
   const labels=document.querySelector('#oie-preview-copy')?.dataset || {};
-  const viewer=window.OieRuntime.region('image').querySelector('[data-image-viewer]');
-  const dialog=window.OieRuntime.region('image').querySelector('#oie-image-viewer');
+  let viewer=window.OieRuntime.region('image').querySelector('[data-image-viewer]');
+  let dialog=window.OieRuntime.region('image').querySelector('#oie-image-viewer');
   const csrf=document.querySelector('meta[name="oie-csrf"]')?.content || '';
   const downloading=new Map(),refreshing=new Set();
   const preferenceKey='oie.device.auto-image-downloads.v1';
@@ -16,6 +16,7 @@ window.OieRuntime.register('previews', life => {
     for(const control of window.OieRuntime.region('settings').querySelectorAll('[data-auto-image-downloads]'))control.checked=automatic;
   }
   showPreference();
+  life.on(document,'oie:settings-mounted',showPreference);
   life.on(document,'change',event=>{
     if(!event.target.matches('[data-auto-image-downloads]'))return;
     automatic=event.target.checked;window.OieRuntime.memory.set(preferenceKey,automatic);
@@ -151,11 +152,17 @@ window.OieRuntime.register('previews', life => {
     const size=Number(scope.dataset.previewSize);
     data.viewerSize=scope.dataset.previewSize && Number.isFinite(size)?new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit:'byte',unitDisplay:'long'}).format(size):'';
   }
-  function expand(scope,fromMenu=false) {
-    if(!dialog||!viewer)return;
+  function expand(scope,fromMenu=false,info=false) {
+    if(!dialog||!viewer){
+      window.OieNavigation.openRemote('image',()=>{
+        if(!life.signal.aborted&&scope.isConnected&&dialog)expand(scope,fromMenu,info);
+      });
+      return;
+    }
     window.OieRuntime.mountRegion('image');
     viewing=scope.dataset.previewId;menuOpener=fromMenu;viewerOrigin=contextOf(scope);state(viewer).viewerActive=true;updateViewer(scope);
     window.dispatchEvent(new CustomEvent('modal:open',{detail:{id:'oie-image-viewer'}}));
+    if(info)life.timeout(()=>viewer.querySelector('[data-viewer-info]')?.click(),40);
   }
   // A disabled focused action can leave focus on body while this native modal
   // remains open. Consume that Escape before the underlying Drawer's window
@@ -164,7 +171,7 @@ window.OieRuntime.register('previews', life => {
     if(event.key!=='Escape'||!dialog?.open)return;
     event.preventDefault();event.stopPropagation();dialog.close();
   });
-  life.on(dialog,'close',()=>{
+  function viewerClosed(){
     const previous=viewing,origin=viewerOrigin,message=viewer.dataset.viewerMessageId;viewing='';
     if(state(viewer))state(viewer).viewerActive=false;
     // A new message may replace the timeline while the dialog is open. Restore
@@ -176,6 +183,13 @@ window.OieRuntime.register('previews', life => {
       const row=origin?.querySelector('[data-message-id="' + CSS.escape(message) + '"]');
       (target||row)?.focus({preventScroll:true});
     },0);
+  }
+  life.on(dialog,'close',viewerClosed);
+  life.on(document,'oie:image-mounted',()=>{
+    if(dialog)return;
+    viewer=document.querySelector('[data-image-viewer]');
+    dialog=document.getElementById('oie-image-viewer');
+    life.on(dialog,'close',viewerClosed);
   });
   function synchronize(root,rows) {
     if(!root||life.signal.aborted)return;
@@ -408,7 +422,7 @@ window.OieRuntime.register('previews', life => {
     }
     if(menu?.id.startsWith('info-preview-')){
       if(scope.dataset.previewFile)registerOriginal(scope);
-      expand(scope,true);life.timeout(()=>{viewer.querySelector('[data-viewer-info]')?.click();},40);return;
+      expand(scope,true,true);return;
     }
     if(menu||button.hasAttribute('data-preview-expand')){
       expand(scope,!!menu);

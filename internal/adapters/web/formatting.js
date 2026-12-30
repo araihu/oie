@@ -15,6 +15,7 @@ window.OieRuntime.register('formatting', life => {
     life.raf(()=>{if(!timeline)return;if(follow)timeline.scrollTop=timeline.scrollHeight;else if(anchor?.isConnected)timeline.scrollTop+=anchor.getBoundingClientRect().top-top;});
   }
   applyPreference(false);
+  life.on(document, 'oie:settings-mounted', () => applyPreference(false));
   life.on(document,'change',event=>{
     if(!event.target.matches('[data-render-markdown]'))return;
     enabled=event.target.checked;window.OieRuntime.memory.set(key,enabled);

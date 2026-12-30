@@ -90,7 +90,7 @@
  }
  function mountRegion(name){
   const slot=routeSlot(name);
-  if(!slot)return;
+  if(!slot||!slot.content.firstElementChild)return;
   const nodes=[...slot.content.children];
   const mount=()=>{
    slot.replaceWith(slot.content);
@@ -98,7 +98,17 @@
   };
   if(window.Alpine?.mutateDom)window.Alpine.mutateDom(mount);else mount();
   if(name!=='settings')for(const node of nodes)window.htmx?.process(node);
+  if(active&&slot.hasAttribute('data-panel-remote')){
+   const bindings={picker:['new-conversation-picker','room-entry'],document:['documents'],search:['quick-message-search']};
+   for(const key of bindings[name]||[]){
+    if(!modules.has(key))continue;
+    scopes.get(key)?.dispose();
+    scopes.delete(key);
+    activate(key);
+   }
+  }
   if(name==='picker')document.dispatchEvent(new Event('oie:picker-mounted'));
+  if(name==='image')document.dispatchEvent(new Event('oie:image-mounted'));
   if(active&&name==='settings'){
    for(const [key,module] of modules)if(module.settings)activate(key);
    document.dispatchEvent(new Event('oie:settings-mounted'));

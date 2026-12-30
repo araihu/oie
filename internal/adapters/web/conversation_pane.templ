@@ -65,7 +65,11 @@ if v.requestKind()=="" {
 @roomSessionDialog(v)
 @roomManagementDrawer(v)
 if v.Selected!=nil && v.InfoView=="" {
-<template data-chat-slot="details">@conversationDetails(v)</template>
+<template data-chat-slot="details" data-route-slot="details" data-panel-remote?={v.LazyPanels}>
+if !v.LazyPanels {
+ @conversationDetails(v)
+}
+</template>
 }else{
 @conversationDetails(v)
 }

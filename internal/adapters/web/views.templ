@@ -208,27 +208,45 @@ if v.FormTarget=="send" && (v.Unavailable||v.NotFound) {
 @mobileNavigation(v)
 if !v.CompactSource {
 <div data-route-settings>
-<template data-route-slot="settings">
-@settings(v)
-if v.CanResetData {
-@destructiveActions(v)
+<template data-route-slot="settings" data-panel-remote?={v.LazyPanels}>
+if !v.LazyPanels {
+ @settingsPanel(v)
 }
-@about(v)
 </template>
+if v.LazyPanels {
+ <span hidden data-notification-config data-message-title={v.Text.NotificationNewMessage} data-csrf={v.CSRF} data-background?={v.BrowserPush}></span>
+}
 </div>
 }
 			@accounts(v)
 if v.initialDrawer()!="" {
 @newConversationPicker(v)
 } else {
-<template data-route-slot="picker">@newConversationPicker(v)</template>
+<template data-route-slot="picker" data-panel-remote?={v.LazyPanels}>
+if !v.LazyPanels {
+ @newConversationPicker(v)
+}
+</template>
 }
 @deferredAvatarTemplate()
 if !v.CompactSource {
 <div data-route-viewers>
-<template data-route-slot="search">@quickMessageSearch(v)</template>
-<template data-route-slot="image">@imageViewer(v)</template>
-<template data-route-slot="document">@documentViewer(v)</template>
+@iosFileViewer(v)
+<template data-route-slot="search" data-panel-remote?={v.LazyPanels}>
+if !v.LazyPanels {
+ @quickMessageSearch(v)
+}
+</template>
+<template data-route-slot="image" data-panel-remote?={v.LazyPanels}>
+if !v.LazyPanels {
+ @imageViewer(v)
+}
+</template>
+<template data-route-slot="document" data-panel-remote?={v.LazyPanels}>
+if !v.LazyPanels {
+ @documentViewer(v)
+}
+</template>
 </div>
 }
 @videoFallbackControls(v)
@@ -434,7 +452,7 @@ templ conversationRow(v view, c engineapi.Conversation) {
 			data-latest-message-page-count={strconv.Itoa(*c.LatestMessagePageCount)}
 		}
 	>
-		@link.Link(v.href("chat", c.Id,"message","","infoView","","infoType","","infoCursor","","infoQuery","","infoFocus","","lang",v.Locale,"theme",v.Theme), link.WithRootClass("oie-chat-link"), link.WithAttrs(attrs)) {
+		<a class="font-medium text-primary dark:text-primary-dark underline-offset-2 transition-colors motion-reduce:transition-none oie-chat-link" href={templ.URL(v.href("chat", c.Id,"message","","infoView","","infoType","","infoCursor","","infoQuery","","infoFocus","","lang",v.Locale,"theme",v.Theme))} {attrs...}>
 			@avatarScope(v,c.AccountId,c.Address,avatar.Config{Name:c.Title,Initials:chatInitials(c),Size:avatar.SizeSM,RootClass:"oie-chat-avatar",Status:roomIndicator,Border:border!="",BorderColor:border},true)
 			<div class="oie-row-content">
 				<div class="oie-row-top"><strong>{ c.Title }</strong><time datetime={ c.UpdatedAt.Format("2006-01-02T15:04:05Z07:00") }>{ c.UpdatedAt.Format("15:04") }</time></div>
@@ -467,7 +485,7 @@ if len(v.Accounts)>1 {
 <small class="oie-row-account">{v.accountLabel(c.AccountId)}</small>
 }
 			</div>
-		}
+		</a>
 	</li>
 }
 
@@ -592,7 +610,18 @@ if v.scheduleAllowed() {
 @scheduleFields(v)
 }
 <input type="hidden" name="conversationId" value={v.ChatID}/><input type="hidden" name="accountId" value={selectedAccountID(v)}/><input type="hidden" name="expectedConversationKind" value={string(v.Selected.Kind)}/>
-<input type="hidden" name="replyToMessageId" value=""/>
+@composerContent(v)
+</form>
+if v.conversationSchedulesAvailable() {
+<template data-chat-slot="schedule" data-review-changed={v.Text.ScheduleReviewChanged}></template>
+}
+}
+
+templ composerBoundary(key string, reuse bool) {
+<input type="hidden" name="replyToMessageId" value="" data-composer-key={key} data-reuse-controls?={reuse}/>
+}
+
+templ composerControls(v view){
 @composerEdit(v)
 <span class="sr-only" data-edit-announcement role="status" aria-live="polite"></span>
 <div class="oie-edit-status" data-edit-last-status role="status" aria-live="polite" hidden><span data-edit-last-copy></span> @button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithAttrs(templ.Attributes{"data-edit-last-check":""})){<span>{v.Text.EditCheckStatus}</span>}</div>
@@ -633,10 +662,6 @@ if v.scheduleAllowed() {
 @composerSendButton(v,true)
 }
 </div>
-</form>
-if v.conversationSchedulesAvailable() {
-<template data-chat-slot="schedule" data-review-changed={v.Text.ScheduleReviewChanged}></template>
-}
 }
 templ composerSendButton(v view,live bool) {
 @button.Button(button.WithType("submit"),button.WithRootClass("oie-icon-button oie-send"),button.WithAttrs(templ.Attributes{"aria-label":v.Text.Send,"data-send-message":live,"disabled":!v.sendAllowed()})){@glyph(heroicons.Icon16SolidArrowUp)}
@@ -1192,11 +1217,11 @@ templ messageBubbleBody(v view,m messageView,grouped bool){
 if m.Moderation==nil && m.Retraction==nil {
 @messageReactionShortcut(v,m)
 <div class="oie-message-menu-slot oie-message-menu" data-message-menu-slot={m.Id}>
-if v.ScriptFragment {
-<button type="button" class="oie-menu-chevron" data-message-menu-trigger={m.Id} aria-label={v.Text.MessageActions} title={v.Text.MessageActions} aria-haspopup="menu" aria-expanded="false"></button>
-}else{
-@messageMenuTrigger(v,m.Id)
+<button type="button" class="oie-menu-chevron inline-flex items-center justify-center bg-transparent" data-compact-trigger data-message-menu-trigger={m.Id} aria-label={v.Text.MessageActions} title={v.Text.MessageActions} aria-haspopup="menu" aria-expanded="false">
+if !v.ScriptFragment {
+@glyph(heroicons.Icon16SolidChevronDown)
 }
+</button>
 </div>
 }
 <div class="oie-message-body-content">
@@ -1430,4 +1455,30 @@ templ contextNotice(v view){
 if v.ContextMissing {
 <p>{v.Text.OriginalUnavailable} @link.Link(v.latestHref(),link.WithAttrs(templ.Attributes{"data-return-latest":""})){ {v.Text.JumpToLatest} }</p>
 }
+}
+
+templ settingsPanel(v view) {
+@settings(v)
+if v.CanResetData {
+@destructiveActions(v)
+}
+@about(v)
+}
+
+templ panelFragment(v view, name string) {
+ <template data-panel={name} data-engine-id={v.EngineID} data-locale={v.Locale} data-account={v.AccountFilter} data-chat={v.ChatID}>
+  if name=="details" {
+   @conversationDetails(v)
+  } else if name=="image" {
+   @imageViewer(v)
+  } else if name=="document" {
+   @documentViewer(v)
+  } else if name=="search" {
+   @quickMessageSearch(v)
+  } else if name=="settings" {
+   @settingsPanel(v)
+  } else {
+   @newConversationPicker(v)
+  }
+ </template>
 }

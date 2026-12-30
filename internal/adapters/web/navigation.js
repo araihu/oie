@@ -448,6 +448,122 @@
   target?.focus({preventScroll:true});
   document.dispatchEvent(new CustomEvent('oie:accounts-content',{detail:{root}}));
  }
+ // Keep one pristine controls template, captured before any pane controller
+ // writes a draft. The server fingerprints the exact markup per account.
+ let composerBase;
+ function rememberControls(root){
+  const marker=root?.querySelector('#send-message-form > [data-composer-key]');
+  if(!marker?.dataset.composerKey||marker.hasAttribute('data-reuse-controls'))return;
+  const controls=document.createDocumentFragment();
+  for(let node=marker.nextSibling;node;node=node.nextSibling)controls.append(node.cloneNode(true));
+  if(controls.querySelector('#message-composer'))composerBase={key:marker.dataset.composerKey,controls};
+ }
+ function copyAttributes(node,source){
+  for(const attr of [...node.attributes])if(!source.hasAttribute(attr.name))node.removeAttribute(attr.name);
+  for(const attr of source.attributes)if(node.getAttribute(attr.name)!==attr.value)node.setAttribute(attr.name,attr.value);
+ }
+ function prepareWorkspace(ctx,task){
+  const fresh=task?.fragment.firstElementChild;
+  if(!fresh||fresh.id!=='conversation-pane')return;
+  task.swapSpec.style='outerSync';
+  const marker=fresh.querySelector('#send-message-form > [data-reuse-controls]');
+  if(!marker){rememberControls(fresh);return}
+  const next=marker.parentElement;
+  next.append(ctx.oieComposer.controls.cloneNode(true));
+  const form=ctx.target.querySelector('#send-message-form');
+  const input=form?.querySelector('#message-composer');
+  const replacement=next.querySelector('#message-composer');
+  // Busy forms must become disconnected so late completions can never
+  // write to a different chat. The new pane still uses the prepared markup.
+  if(!form||!input||!replacement||form.dataset.busy==='true'||form.hasAttribute('data-capturing-audio')||
+     form.querySelector('[data-composer-key]')?.dataset.composerKey!==ctx.oieComposer.key)return;
+  const transfer=()=>{
+   window.Alpine?.destroyTree(form);
+   copyAttributes(input,replacement);
+   input.defaultValue=replacement.defaultValue;
+   input.value=replacement.value;
+   input.setCustomValidity('');
+   input.scrollTop=0;
+   replacement.replaceWith(input);
+   copyAttributes(form,next);
+   form.replaceChildren(...next.childNodes);
+   next.replaceWith(form);
+  };
+  if(window.Alpine)window.Alpine.mutateDom(transfer);else transfer();
+ }
+
+ // At most one short-lived, single-use GET. Intent never swaps DOM,
+ // marks read, changes the URL or starts another event stream.
+ let intent,hoverTimer,restoringFocus=false;
+ function restoreListFocus(node){
+  // Returning to the inbox moves focus for accessibility. It is not
+  // an instruction to download the conversation we just left.
+  restoringFocus=true;
+  try{node?.focus({preventScroll:true})}finally{restoringFocus=false}
+ }
+ const cursor=()=>window.OieEvents?.latest(document.body.dataset.eventCursor);
+ function discardIntent(){
+  clearTimeout(hoverTimer);
+  if(intent){clearTimeout(intent.timer);intent.controller.abort();intent=null}
+ }
+ function validIntent(item,url){
+  return item&&item.url===url&&item.row.isConnected&&item.row.href===url&&item.pane===document.getElementById('conversation-pane')&&
+   item.scope===item.pane.dataset.conversationScope&&item.version===item.row.closest('[data-conversation-row]')?.dataset.version&&
+   item.engine===document.body.dataset.engineId&&item.cursor===cursor()&&window.OieEvents?.connected&&!window.OieEvents.replaced&&
+   item.base===composerBase&&performance.now()<item.expires;
+ }
+ function prepareConversation(link){
+  const pane=document.getElementById('conversation-pane');
+  if(!booted||pendingConversation||!pane||!link.isConnected||document.hidden||navigator.connection?.saveData||
+    !window.OieEvents?.connected||window.OieEvents.replaced||!cursor()||link.dataset.conversationId===pane.dataset.conversationId)return;
+  const url=new URL(link.href);
+  if(!conversationRoute(url)||url.searchParams.get('chat')!==link.dataset.conversationId||
+     [...url.searchParams.keys()].some(key=>!['chat','lang','theme','account','section','filter','q','inboxCursor'].includes(key)))return;
+  if(validIntent(intent,url.href))return;
+  discardIntent();
+  const controller=new AbortController(),headers={'HX-Request':'true','X-Oie-Fragment':'conversation','X-Oie-Intent':'conversation'};
+  if(composerBase)headers['X-Oie-Composer']=composerBase.key;
+  const item=intent={row:link,pane,url:url.href,scope:pane.dataset.conversationScope,version:link.closest('[data-conversation-row]')?.dataset.version,
+   engine:document.body.dataset.engineId,cursor:cursor(),base:composerBase,controller,expires:performance.now()+1800};
+  item.timer=setTimeout(discardIntent,1800);
+  item.result=fetch(url,{headers,signal:controller.signal,cache:'no-store',redirect:'error'}).then(async response=>{
+   if(response.status!==200||!response.headers.get('Content-Type')?.startsWith('text/html'))return;
+   const html=await response.text();
+   if(!conversationResponse({response,text:html,oieScope:item.scope,oieChat:link.dataset.conversationId}))return;
+   return new Response(html,{status:response.status,headers:response.headers});
+  }).catch(()=>null);
+ }
+ function conversationIntent(event){
+  if(restoringFocus)return;
+  const link=event.target.closest?.('#conversation-list a[data-conversation-id]');
+  if(!link||link.contains(event.relatedTarget)||event.metaKey||event.altKey||event.ctrlKey||event.shiftKey)return;
+  clearTimeout(hoverTimer);
+  if(event.type==='pointerover'){
+   hoverTimer=setTimeout(()=>{if(link.matches(':hover'))prepareConversation(link)},85);
+  }else if(event.type==='focusin'||event.button===0)prepareConversation(link);
+ }
+ for(const type of ['pointerover','focusin','pointerdown'])document.addEventListener(type,conversationIntent,true);
+ for(const type of ['pagehide','offline','submit','oie:history-pruned','oie:message-updated'])window.addEventListener(type,discardIntent,true);
+ document.addEventListener('visibilitychange',discardIntent);
+ function useConversationIntent(ctx,url){
+  if(ctx.request.headers['X-Oie-Fragment']!=='conversation'||ctx.request.method.toUpperCase()!=='GET')return;
+  if(composerBase){
+   ctx.oieComposer=composerBase;
+   ctx.request.headers['X-Oie-Composer']=composerBase.key;
+  }
+  const item=intent;
+  if(!validIntent(item,url.href)||ctx.oieHistory){discardIntent();return}
+  clearTimeout(item.timer);intent=null;
+  const send=ctx.fetch;
+  ctx.fetch=async(action,options)=>{
+   const abort=()=>item.controller.abort();
+   options.signal?.addEventListener('abort',abort,{once:true});
+   const response=await item.result;
+   options.signal?.removeEventListener('abort',abort);
+   if(response&&validIntent(item,url.href)&&ctx.oieEpoch===epoch)return response;
+   return send(action,options);
+  };
+ }
  function conversationResponse(ctx){
   if(!(ctx.response?.status>=200&&ctx.response.status<300))return false;
   // Validate the fragment root before HTMX updates history. HTMX parses the
@@ -509,7 +625,7 @@
   syncFilterLinks();
   runtime.start();
   restoreInboxScroll();
-  (row||document.getElementById('conversation-search'))?.focus({preventScroll:true});
+  restoreListFocus(row||document.getElementById('conversation-search'));
   return true;
  }
  // Let the account popover release its keyboard trap before the drawer takes
@@ -586,9 +702,90 @@
   upgrade(root);
   document.dispatchEvent(new CustomEvent('oie:info-content',{detail:{root,generation:Number(document.body.dataset.starGeneration||0)}}));
  }
+ // Only an explicit open shows a panel. Pointer or keyboard intent may
+ // prepare its controls earlier, once per route. Failed reads can be retried.
+ const panelReads=new WeakMap();
+ let panelAction=0,panelTimer;
+ function remoteSlot(name){
+  return document.querySelector('template[data-panel-remote][data-route-slot="'+name+'"]');
+ }
+ function preparePanel(slot){
+  let pending=panelReads.get(slot);
+  if(pending)return pending;
+  const name=slot.dataset.routeSlot,root=app(),engine=root.dataset.engineId;
+  const url=new URL(location.href);
+  url.searchParams.set('lang',root.dataset.routeLocale);
+  url.searchParams.set('theme',root.dataset.routeTheme);
+  const localCopy=['document','search','image'].includes(name);
+  const chat=document.body.dataset.conversationId;
+  if(name==='details'){
+   url.searchParams.set('chat',chat);
+   for(const key of ['infoView','infoCursor','infoType','infoQuery','infoFocus'])url.searchParams.delete(key);
+  }
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),10000);
+  pending=runtime.request(url,{signal:controller.signal,headers:{
+   'HX-Request':'true','X-Oie-Fragment':'panel-'+name,'X-Oie-Intent':'panel'
+  }}).then(async response=>{
+   if(!response.ok||response.redirected)return false;
+   const holder=document.createElement('template');
+   holder.innerHTML=await response.text();
+   const panel=holder.content.firstElementChild;
+   if(!slot.isConnected||root!==app()||engine!==root.dataset.engineId||
+      panel?.dataset.panel!==name||!panel.content?.firstElementChild||panel.dataset.locale!==root.dataset.routeLocale||
+      (!localCopy&&(panel.dataset.engineId!==engine||panel.dataset.account!==root.dataset.sharedAccount))||
+      (name==='details'&&(panel.dataset.chat!==chat||chat!==document.body.dataset.conversationId)))return false;
+   slot.content.replaceChildren(panel.content);
+   if(name==='details')mountDetails();else runtime.mountRegion(name);
+   return !slot.isConnected;
+  }).catch(()=>false).finally(()=>{clearTimeout(timer);panelReads.delete(slot)});
+  panelReads.set(slot,pending);
+  return pending;
+ }
+ function openPanel(slot,show){
+  const action=++panelAction,route=epoch;
+  preparePanel(slot).then(ok=>{
+   if(route!==epoch||action!==panelAction)return;
+   if(ok)show();else if(slot.isConnected)showError({});
+  });
+ }
+ function openRemote(name,show){
+  const slot=remoteSlot(name);
+  if(!slot)return false;
+  openPanel(slot,show);
+  return true;
+ }
+ const panelTargets={
+  settings:'[data-navigation-settings]',picker:'[data-new-conversation],[data-room-invitation]',
+  details:'.oie-chat-avatar-trigger,[data-open-chat-omemo]',document:'[data-document-open]',image:'[data-preview-expand]'
+ };
+ const panelSelector=Object.values(panelTargets).join(',');
+ function warmPanel(event){
+  const target=event.target.closest?.(panelSelector);
+  if(!target||target.contains(event.relatedTarget))return;
+  const slot=remoteSlot(Object.keys(panelTargets).find(name=>target.matches(panelTargets[name])));
+  if(!slot)return;
+  clearTimeout(panelTimer);
+  if(event.type!=='pointerover')void preparePanel(slot);
+  else panelTimer=setTimeout(()=>{if(slot.isConnected&&target.matches(':hover'))void preparePanel(slot)},90);
+ }
+ for(const type of ['focusin','pointerover','pointerdown'])document.addEventListener(type,warmPanel,true);
+ document.addEventListener('keydown',event=>{if(event.key==='Escape')panelAction++},true);
+ window.addEventListener('drawer:close',event=>{if(event.detail?.id==='settings')panelAction++},true);
  window.addEventListener('drawer:open',event=>{
-  if(event.detail?.id==='details')mountDetails();
+  if(event.detail?.id==='details'){
+   if(openRemote('details',()=>document.dispatchEvent(new CustomEvent('drawer:open',{bubbles:true,detail:event.detail})))){
+    event.stopImmediatePropagation();return;
+   }
+   mountDetails();
+  }
   if(['settings','about','destructive-actions','diagnostics','access-keys'].includes(event.detail?.id)){
+   const slot=remoteSlot('settings');
+   if(slot){
+    event.stopImmediatePropagation();
+    openPanel(slot,()=>document.dispatchEvent(new CustomEvent('drawer:open',{bubbles:true,detail:event.detail})));
+    return;
+   }
    const pending=runtime.region('settings')!==document;
    runtime.mountRegion('settings');
    // Direct window dispatch has no later bubble phase. Deliver the first
@@ -600,8 +797,20 @@
   }
  },true);
  document.addEventListener('click',event=>{
-  if(event.target.closest?.('[data-open-chat-omemo]'))mountDetails();
-  if(event.target.closest?.('[data-room-invitation],[data-new-conversation]'))runtime.mountRegion('picker');
+  const trigger=event.target.closest?.('[data-room-invitation],[data-new-conversation],[data-document-open],[data-open-chat-omemo]');
+  if(!trigger||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  const name=trigger.matches('[data-document-open]')?'document':trigger.matches('[data-open-chat-omemo]')?'details':'picker';
+  if(openRemote(name,()=>{if(trigger.isConnected)trigger.click()})){
+   event.preventDefault();event.stopImmediatePropagation();return;
+  }
+  if(name==='details')mountDetails();else runtime.mountRegion(name);
+ },true);
+ document.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.shiftKey||
+     event.ctrlKey===event.metaKey||event.key.toLowerCase()!=='k'||event.repeat||document.querySelector('dialog[open]'))return;
+  if(openRemote('search',()=>document.dispatchEvent(new Event('oie:open-quick-search')))){
+   event.preventDefault();event.stopImmediatePropagation();
+  }
  },true);
  function infoReady(starGeneration){
   const root=document.getElementById('chat-info-content');
@@ -680,12 +889,14 @@
   if(ctx.oieKind==='favorites-results'&&ctx.sourceElement?.id==='favorites-search-form'){
    ctx.oieFavoritesQuery=ctx.sourceElement.elements.favoritesQuery.value;
   }
+  if(ctx.oieKind!=='conversation-pane')discardIntent();
   ctx.oieStarGeneration=Number(document.body.dataset.starGeneration||0);
   if(ctx.oieKind==='message-timeline')ctx.oieTimelineStartedAt=performance.now();
   if(ctx.oieKind==='conversation-pane'){
    ctx.oieScope=ctx.target.dataset.conversationScope;
    const url=new URL(ctx.request.action,location.href);
    ctx.oieChat=url.searchParams.get('chat')||'';
+   useConversationIntent(ctx,url);
    if(ctx.oieChat&&(ctx.oieChat!==ctx.target.dataset.conversationId||url.searchParams.has('message')||!ctx.target.getClientRects().length))startConversationLoading(ctx);
   }
   if(ctx.oieKind==='schedule-editor'&&!ctx.sourceElement?.matches('[data-conversation-schedule-edit]')){
@@ -766,6 +977,13 @@
   if(ctx.oieInfoCancelled||ctx.oieEpoch!==epoch||!document.getElementById(ctx.oieKind)||ctx.oieSharedFields!==undefined&&sharedFields()!==ctx.oieSharedFields||ctx.oieFavoritesQuery!==undefined&&document.getElementById('favorites-search')?.value!==ctx.oieFavoritesQuery){
    event.preventDefault();return;
   }
+  if(ctx.oieKind==='conversation-pane'){
+   const pane=event.detail.tasks.find(task=>task.type==='main')?.fragment.firstElementChild;
+   const reuse=pane?.querySelector('#send-message-form > [data-reuse-controls]');
+   if(reuse&&(!ctx.oieComposer||reuse.dataset.composerKey!==ctx.oieComposer.key)){
+    event.preventDefault();showError(ctx);return;
+   }
+  }
   if(ctx.oieCompactSource){
    const task=event.detail.tasks.find(task=>task.type==='main');
    const fresh=task?.fragment.firstElementChild,route=fresh?.querySelector(':scope > #oie-route');
@@ -805,6 +1023,13 @@
    if(!booted)startupSwaps.add(ctx);
    if(ctx.oieKind!=='oie-app')closeOverlays();
    runtime.stop(ctx.oieKind);
+   if(ctx.oieKind==='conversation-pane'){
+    stopConversationLoading();
+    prepareWorkspace(ctx,event.detail.tasks.find(task=>task.type==='main'));
+   }else{
+    composerBase=null;
+    rememberControls(event.detail.tasks.find(task=>task.type==='main')?.fragment);
+   }
    if(ctx.oieKind===routeID)keepSourceRegions(ctx);
   }else infoRequestGeneration=ctx.oieStarGeneration;
  });
@@ -861,7 +1086,7 @@
    const scroll=positions.get(location.href)?.['conversation-list']||0;
    root.querySelector('#conversation-list').scrollTop=scroll;
    root.querySelector('.oie-filters').scrollLeft=filterScroll;
-   if(focusFirstRow)(root.querySelector('a[data-conversation-id],a[data-inbox-page-link]')||document.getElementById('conversation-search'))?.focus({preventScroll:true});
+   if(focusFirstRow)restoreListFocus(root.querySelector('a[data-conversation-id],a[data-inbox-page-link]')||document.getElementById('conversation-search'));
    if(restoreFilterFocus)root.querySelector('a[data-filter][aria-current="true"]')?.focus({preventScroll:true});
    document.dispatchEvent(new CustomEvent('oie:inbox-filtered',{detail:{root}}));
   }
@@ -976,7 +1201,7 @@
    // The desktop list survives the swap. Read its size with the next
    // frame's other geometry, after all synchronous pane writes.
    if(pane)requestAnimationFrame(()=>{
-    if(pane.isConnected)restoreInboxScroll();
+    if(pane.isConnected&&ctx?.oieEpoch===epoch)restoreInboxScroll();
    });
    if(scheduleEditor)scheduleEditor.focus({preventScroll:true});
    requestAnimationFrame(()=>{if(!root.isConnected||root!==document.getElementById(root.id))return;if(saved&&replacesWorkspace(root.id))for(const [id,top]of Object.entries(saved)){if(id==='message-timeline'||id==='conversation-list'&&ctx?.oieInbox)continue;const node=document.getElementById(id);if(node)node.scrollTop=top}const info=document.getElementById('chat-info-content');if(info)document.dispatchEvent(new CustomEvent('oie:info-content',{detail:{root:info,generation:Number(document.body.dataset.starGeneration||0)}}));});
@@ -1009,7 +1234,10 @@
    (listChanged&&inboxRoute(url)?inboxID:conversationRoute(url)?'conversation-pane':sectionChanged?routeID:'oie-app');
   const requestURL=kind===inboxID?inboxURL(url):new URL(url);
   if(['chat-info-content','message-timeline'].includes(kind)&&!requestURL.searchParams.has('chat'))requestURL.searchParams.set('chat',document.body.dataset.conversationId);
-  if(kind==='chat-info-content')mountDetails();
+  if(kind==='chat-info-content'){
+   if(openRemote('details',()=>go(value,{history,latest,workspace,noInboxReuse})))return;
+   mountDetails();
+  }
   if(kind==='appearance-settings')runtime.mountRegion('settings');
   if(history)historyRequest=requestURL.href;
   return window.htmx.ajax('GET',requestURL.pathname+requestURL.search,{source:app(),target:document.getElementById(kind),swap:swapFor(kind),select:selectFor(kind),push:history||latest&&url.href===currentURL?'false':url.pathname+url.search,headers:{'X-Oie-Fragment':fragment(kind),...(noInboxReuse?{'X-Oie-Inbox-Cursor':''}:{}),...(history?{'HX-History-Restore-Request':'true'}:{})}});
@@ -1052,11 +1280,12 @@
  });
  function addressSearch(url,push=false){remember();history[push?'pushState':'replaceState'](history.state,'',url.pathname+url.search+url.hash);currentURL=location.href;syncFilterLinks();}
  document.addEventListener('oie:settings-mounted',()=>upgrade(document.querySelector('[data-route-settings]')));
- window.OieNavigation={go,pinConversation,addressSearch,showError};
+ window.OieNavigation={go,pinConversation,addressSearch,showError,openRemote};
  runtime.register('drawer-pickers',life=>{
-  const language=runtime.region('settings').getElementById('settings-language');
-  life.on(language,'combobox:change',({detail})=>{
-   if(detail.id!==language.id)return;
+  life.on(document,'combobox:change',({detail})=>{
+   if(detail.id!=='settings-language')return;
+   const language=document.getElementById('settings-language');
+   if(!language)return;
    const value=detail.values[0],current=document.documentElement.lang;
    if(!['en','pt-BR'].includes(value)||value===current)return;
    // The fragment owns the selected language. Keep the current value if navigation fails.
@@ -1139,6 +1368,7 @@
   // A workspace swap installs its route and saved offset during settle.
   if(booted||!dependenciesReady||startupSwaps.size)return;
   booted=true;
+  rememberControls(document);
   routeState();
   rememberSharedPage(document.querySelector('#shared-content-pagination [data-shared-page]'));
   rememberInfoSharedPage(document);

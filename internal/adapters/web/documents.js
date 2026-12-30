@@ -205,7 +205,7 @@ window.OieRuntime.register('documents', life => {
 // the entire workspace with Quick Look, which has no browser Back control.
 window.OieRuntime.register('ios-file-viewer', life => {
  if (!window.OieRuntime.onIOSFileOpen) return;
- const template = window.OieRuntime.region('document').querySelector('template[data-ios-file-viewer]');
+ const template = document.querySelector('template[data-ios-file-viewer]');
  if (!template) return;
  const dialog = template.content.firstElementChild.cloneNode(true);
 

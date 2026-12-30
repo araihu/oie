@@ -9,6 +9,8 @@
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
   const app = () => document.getElementById('oie-app');
   const settings = () => window.OieRuntime.region('settings').querySelector('[data-notification-settings]');
+  const config = () => settings() || document.querySelector('[data-notification-config]');
+  const backgroundSupported = () => Boolean(config()?.hasAttribute('data-background') || settings()?.querySelector('[data-notification-background]'));
   const desktop = () => window.OieDesktop?.notifications;
   const bannerKey = prefix + 'banners';
   const pushPath = '/ui/notification-push';
@@ -357,7 +359,7 @@
   function notificationWorker() {
     if (!worker) {
       const script = window.OieHostedSession ? '/ui/notification-worker.js?hosted=1&foreground=1' : '/ui/notification-worker.js';
-      const options = settings()?.querySelector('[data-notification-background]')
+      const options = backgroundSupported()
         ? {scope: '/'} : undefined;
       worker = navigator.serviceWorker.register(script, options).then(registration => {
         if (registration.active && (!window.OieHostedSession || registration.active.scriptURL === new URL(script, location.origin).href)) {
@@ -379,7 +381,7 @@
   }
 
   function canPush() {
-    return Boolean(settings()?.querySelector('[data-notification-background]') && window.isSecureContext &&
+    return Boolean(backgroundSupported() && window.isSecureContext &&
       navigator.serviceWorker && (window.PushManager || window.pushManager) &&
       (!ios || navigator.standalone || matchMedia('(display-mode: standalone)').matches));
   }
@@ -396,7 +398,7 @@
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      const headers = {'Content-Type': 'application/json', 'X-CSRF-Token': settings()?.dataset.csrf ?? ''};
+      const headers = {'Content-Type': 'application/json', 'X-CSRF-Token': config()?.dataset.csrf ?? ''};
       if (expected) headers['If-Match'] = '"' + expected + '"';
       const response = await window.OieRuntime.request(pushPath + suffix, {
         method, cache: 'no-store', signal: controller.signal,
@@ -602,7 +604,7 @@
   }
 
   async function showBanner(engine, message, eligible) {
-    const title = settings()?.dataset.messageTitle;
+    const title = config()?.dataset.messageTitle;
     if (!title) return false;
     const body = (message.sender?.displayName || '').slice(0, 120);
     const canDeliver = async () => {
@@ -647,7 +649,7 @@
 
   async function showHostedForeground(engine, message, eligible) {
     const registration = await boundedPush(notificationWorker());
-    const title = settings()?.dataset.messageTitle;
+    const title = config()?.dataset.messageTitle;
     if (!title || !registration.active || !eligible()) return false;
     const channel = new MessageChannel();
     try {
@@ -657,7 +659,7 @@
           type: 'oie:foreground-notification', engine, account: message.accountId,
           conversation: message.conversationId, message: message.id, title,
           body: (message.sender?.displayName || '').slice(0, 120), lang: document.documentElement.lang,
-          csrf: settings()?.dataset.csrf ?? '',
+          csrf: config()?.dataset.csrf ?? '',
         }, [channel.port2]);
       }));
     } finally {

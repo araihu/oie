@@ -93,11 +93,11 @@ function thumbnail(color,width=8,height=8){
   await until(async()=>{try{return(await fetch(base)).ok}catch{return false}},'BFF startup');
   const preferenceKey='oie.device.auto-image-downloads.v1';
   const resetImage=p=>{p.downloadState='not_downloaded';delete p.fileHash;delete p.fileMimeType;delete p.fileSize;delete p.integrity;delete p.lastErrorCode;if(p!==previews[2])delete p.imageHash;p.revisionId=id(800+state.seq);};
-  const changeSetting=async(page,enabled)=>{
+  const changeSetting=async(page,enabled,checkOnly=false)=>{
    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('drawer:open',{detail:{id:'settings'}})));
    await page.locator('[data-settings-target=device]:visible').click(); await page.locator('[data-settings-target=display]:visible').click();
    const control=page.locator('[data-auto-image-downloads]');await page.locator('label[for="auto-image-downloads"]').waitFor({state:'visible'});await page.waitForTimeout(250);
-   if(await control.isChecked()!==enabled)await page.locator('label[for="auto-image-downloads"]').click();
+   if(!checkOnly&&await control.isChecked()!==enabled)await page.locator('label[for="auto-image-downloads"]').click();
    assert.equal(await control.isChecked(),enabled);await page.keyboard.press('Escape');await page.waitForTimeout(250);
   };
   const autoContext=await browser.newContext({viewport:{width:1440,height:1000},locale:'en'});
@@ -115,7 +115,7 @@ function thumbnail(color,width=8,height=8){
   await automaticPage.goto(`${base}/?account=${account}&chat=${chat}&lang=en&theme=dark`);
   const automaticDraft='Keep this draft while nearby images load';await automaticPage.locator('#message-composer').fill(automaticDraft);await automaticPage.locator('#message-composer').focus();
   await until(()=>previews[3].downloadState==='ready','default nearby automatic image');await until(()=>previews.every(p=>!['queued','downloading'].includes(p.downloadState)),'automatic batch completes');
-  assert(state.downloads>0);for(const count of state.ensureRequests.values())assert.equal(count,1);assert.equal(previews[4].downloadState,'not_downloaded');assert.equal(state.originalReads,0);assert.equal(await automaticPage.locator('#message-composer').inputValue(),automaticDraft);assert(await automaticPage.locator('#message-composer').evaluate(el=>document.activeElement===el));assert(await automaticPage.evaluate(()=>window.OieRuntime.region('settings').querySelector('[data-auto-image-downloads]').checked));
+  assert(state.downloads>0);for(const count of state.ensureRequests.values())assert.equal(count,1);assert.equal(previews[4].downloadState,'not_downloaded');assert.equal(state.originalReads,0);assert.equal(await automaticPage.locator('#message-composer').inputValue(),automaticDraft);assert(await automaticPage.locator('#message-composer').evaluate(el=>document.activeElement===el));await changeSetting(automaticPage,true,true);
   findings.push('Automatic downloads default on for nearby raw images; distant old history is untouched and drafts/focus survive');
   const forwardDialog=automaticPage.locator('#forward-message-dialog');
   for(let i=0;i<3;i++){
@@ -140,7 +140,7 @@ function thumbnail(color,width=8,height=8){
   resetImage(previews[3]);emit('message.preview_changed');const beforeOptOut=state.downloads;
   await until(async()=>await scope(automaticPage,previews[3]).getAttribute('data-preview-download')==='not_downloaded','opt-out manual action');await automaticPage.waitForTimeout(400);assert.equal(state.downloads,beforeOptOut);
   await loadFromMessage(automaticPage,previews[3]);await until(()=>previews[3].downloadState==='ready','manual image with auto disabled');assert.equal(state.downloads,beforeOptOut+1);
-  resetImage(previews[1]);emit('message.preview_changed');await automaticPage.reload();await automaticPage.waitForTimeout(400);assert(!(await automaticPage.evaluate(()=>window.OieRuntime.region('settings').querySelector('[data-auto-image-downloads]').checked)));assert.equal(state.downloads,beforeOptOut+1);
+  resetImage(previews[1]);emit('message.preview_changed');await automaticPage.reload();await automaticPage.waitForTimeout(400);await changeSetting(automaticPage,false,true);assert.equal(state.downloads,beforeOptOut+1);
   findings.push('The device switch persists across reload; disabling automatic downloads has zero ensure effects and manual loading still works');
   await autoContext.close();
   // A denied browser store still uses the default and holds changes in memory.

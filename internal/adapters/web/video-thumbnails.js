@@ -301,5 +301,6 @@ window.OieRuntime.register('video-thumbnails', life => {
     for (const url of urls.values()) URL.revokeObjectURL(url);
   });
   setAutomatic(automatic);
+  life.on(document,'oie:settings-mounted',()=>setAutomatic(automatic));
   observe();
 });

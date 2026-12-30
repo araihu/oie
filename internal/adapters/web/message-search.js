@@ -375,6 +375,7 @@ window.OieRuntime.register('quick-message-search',life=>{
   if(dialog.open){input.focus({preventScroll:true});return;}
   if(!event.repeat){reset();modal('open');}
  },true);
+ life.on(document,'oie:open-quick-search',()=>{reset();modal('open')});
  life.on(dialog,'close',()=>{
   if(dialog.open)return;
   const url=destination;destination=null;reset();

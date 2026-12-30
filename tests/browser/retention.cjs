@@ -148,6 +148,9 @@ async function verify(browser, server, {width, lang, theme, engine, device}) {
     assert.equal(await direct.inputValue(), '45');
     await directMode.click();
     await options.last().click();
+    // The select publishes its change after closing. Wait for the unlimited
+    // choice to hide the days field before testing a later concurrent update.
+    await direct.waitFor({state: 'hidden'});
     await room.focus();
     await page.waitForFunction(() => {
       const form = document.querySelector('[data-engine-retention]');

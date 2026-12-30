@@ -182,6 +182,9 @@ type connectionView struct {
 	Value engineapi.Connection
 }
 type view struct {
+	ComposerBase                string
+	LazyPanels                  bool
+	CompressedPage              bool
 	ScriptFragment              bool
 	OmemoEnabled                bool
 	OmemoError, OmemoReturnChat string
@@ -1101,6 +1104,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	token := csrfToken(w, r)
 	v := s.baseView(r)
 	v.CSRF = token
+	if token != "" && r.Method == "GET" && (r.URL.Path == "/" || r.URL.Path == "/search" || r.URL.Path == "/ui/refresh") && r.Header.Get("Sec-Fetch-Site") != "cross-site" && acceptsGzip(r.Header.Values("Accept-Encoding")) {
+		v.CSRF = presentationToken(token)
+		v.CompressedPage = true
+	}
 	if r.URL.Path != "/" && r.URL.Path != "/search" && r.URL.Path != "/ui/refresh" && r.URL.Path != "/ui/info" {
 		v.NotFound = true
 		v.ChatOpen = true
@@ -1109,7 +1116,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Background reads inherit the URL's presentation preferences. They can
 	// finish after a settings change and must not overwrite the new cookies.
-	if r.URL.Path == "/" || r.URL.Path == "/search" {
+	if (r.URL.Path == "/" || r.URL.Path == "/search") && r.Header.Get("X-Oie-Intent") == "" {
 		s.downloadDevice(w, r)
 		savePreference(w, r, "lang", v.Locale)
 		savePreference(w, r, "theme", v.Theme)
@@ -1117,6 +1124,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	s.load(ctx, r, &v)
+	v.LazyPanels = r.Method == "GET" && r.URL.Path == "/" && v.Selected != nil && !v.Unavailable && !v.Preview && v.initialDrawer() == "" && r.URL.Query().Get("open") == "" && !v.CompactSource
 	if r.URL.Path == "/" && r.URL.Query().Get("open") == "sender" && v.Selected != nil {
 		v.SenderInfo, _ = s.loadSenderInformation(ctx, &v, v.EngineID, v.Selected.AccountId, v.Selected.Id, r.URL.Query().Get("senderMessage"))
 	}
@@ -1168,7 +1176,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		buf = encodeFragment(w, r, buf)
+		if v.CompressedPage {
+			buf = encodeFragment(w, r, buf)
+		} else {
+			w.Header().Add("Vary", "Accept-Encoding")
+		}
 		_, _ = buf.WriteTo(w)
 		return
 	}
@@ -1228,7 +1240,7 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	}
 	listOnly := fragment == "inbox"
 	editorOnly := fragment == "schedule-editor" && v.ChatID != ""
-	infoOnly := (fragment == "info" || r.URL.Path == "/ui/info") && v.ChatID != ""
+	infoOnly := (fragment == "info" || fragment == "panel-details" || r.URL.Path == "/ui/info") && v.ChatID != ""
 	paneOnly := (fragment == "conversation" || fragment == "timeline" || fragment == "source-pane") && v.ChatID != "" || editorOnly || infoOnly
 	notificationEngine := r.URL.Query().Get("notificationEngine")
 	if notificationEngine == "" && sourceFragmentRequest(r, v) && s.loadSourceNavigation(ctx, r, v, paneOnly) {
@@ -1237,7 +1249,7 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	accountsOnly := fragment == "accounts"
 	scheduledOnly := fragment == "scheduled" && v.Section == "scheduled"
 	favoritesOnly := fragment == "favorites" && v.Section == "favorites"
-	if fragment == "appearance" {
+	if fragment == "appearance" || fragment == "panel-search" || fragment == "panel-document" || fragment == "panel-image" {
 		return
 	}
 	editor := v.requestLanguage
@@ -1296,6 +1308,13 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 		if !ok {
 			return
 		}
+	}
+	if fragment == "panel-settings" || fragment == "panel-picker" {
+		// Panel forms need account identities, not the inbox or the message page.
+		if fragment == "panel-picker" {
+			s.loadCapabilities(ctx, v)
+		}
+		return
 	}
 	if v.RefreshInbox {
 		var reads sync.WaitGroup
@@ -1776,6 +1795,15 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, v view) {
 	if r.Header.Get("HX-Request") == "true" {
 		component = appFragment(v)
 		switch r.Header.Get("X-Oie-Fragment") {
+		case "panel-search", "panel-image", "panel-document":
+			component = panelFragment(v, strings.TrimPrefix(r.Header.Get("X-Oie-Fragment"), "panel-"))
+		case "panel-settings", "panel-picker", "panel-details":
+			if r.URL.Path != "/" || v.Unavailable || v.EngineID == "" || (r.Header.Get("X-Oie-Fragment") == "panel-details" && v.Selected == nil) {
+				w.Header().Set("Cache-Control", "no-store")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			component = panelFragment(v, strings.TrimPrefix(r.Header.Get("X-Oie-Fragment"), "panel-"))
 		case "favorites":
 			if v.Section == "favorites" {
 				component = favoritesResults(v)
@@ -1786,6 +1814,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, v view) {
 			}
 		case "conversation", "source-pane":
 			if v.Section != "media" && v.Section != "scheduled" && v.Section != "favorites" {
+				if r.Header.Get("X-Oie-Fragment") == "conversation" {
+					v.ComposerBase = r.Header.Get("X-Oie-Composer")
+				}
 				component = conversationPane(v)
 			}
 		case "source":
@@ -1824,9 +1855,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, v view) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Vary", "HX-Request, X-Oie-Fragment, X-Oie-Inbox-Scope, X-Oie-Inbox-First, X-Oie-Inbox-Cursor")
-	if v.CompactSource || r.Header.Get("HX-Request") == "true" && r.Header.Get("X-Oie-Fragment") == "conversation" {
+	w.Header().Set("Vary", "HX-Request, X-Oie-Fragment, X-Oie-Inbox-Scope, X-Oie-Inbox-First, X-Oie-Inbox-Cursor, X-Oie-Composer")
+	if v.CompressedPage {
 		buf = encodeFragment(w, r, buf)
+	} else {
+		w.Header().Add("Vary", "Accept-Encoding")
 	}
 	if v.OfflineHistory && (r.URL.Path == "/" || r.URL.Path == "/search") {
 		if v.OfflineEngineStatus != "" {

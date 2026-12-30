@@ -7,18 +7,35 @@ window.OieRuntime.register('actions', life => {
  const triggerSource = document.querySelector('template[data-message-template="menu"]')?.content.querySelector('[data-message-menu-trigger]');
  const alwaysVisible = matchMedia('(hover:none),(pointer:coarse)');
  function reveal(trigger) {
-  if (!triggerSource || !trigger || trigger.firstElementChild) return;
+  if (!triggerSource || !trigger?.hasAttribute('data-compact-trigger')) return;
+  trigger.removeAttribute('data-compact-trigger');
   trigger.className = triggerSource.className;
-  trigger.append(triggerSource.firstElementChild.cloneNode(true));
+  if (!trigger.firstElementChild) trigger.append(triggerSource.firstElementChild.cloneNode(true));
  }
  function revealRow(event) {
   const row = event.target.closest?.('#message-timeline [data-message-id]');
   if (row && !row.contains(event.relatedTarget)) reveal(row.querySelector('[data-message-menu-trigger]'));
  }
+ // Coarse pointers show the chevrons without a hover. Prepare them near
+ // the visible messages and release observations when the timeline changes.
+ let nearby;
  function revealVisible() {
+  nearby?.disconnect();
+  if (alwaysVisible.matches && typeof IntersectionObserver === 'function') {
+   nearby ??= new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) {
+     nearby.unobserve(entry.target);
+     reveal(entry.target);
+    }
+   }, {rootMargin:'300px 0px'});
+  }
   const selector = alwaysVisible.matches ? '[data-message-id]' : '[data-message-id]:is(:hover,:focus-within)';
-  for (const trigger of document.querySelectorAll('#message-timeline '+selector+' [data-message-menu-trigger]:empty')) reveal(trigger);
+  for (const trigger of document.querySelectorAll('#message-timeline '+selector+' [data-compact-trigger]')) {
+   if (alwaysVisible.matches && nearby) nearby.observe(trigger);
+   else reveal(trigger);
+  }
  }
+ life.cleanup(() => nearby?.disconnect());
  life.on(document,'pointerover',revealRow,true);
  life.on(document,'focusin',event=>reveal(event.target.closest?.('[data-message-menu-trigger]')),true);
  life.on(alwaysVisible,'change',revealVisible);

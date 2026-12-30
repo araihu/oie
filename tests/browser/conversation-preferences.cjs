@@ -121,9 +121,13 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   }
   await observer.waitForFunction(()=>window.OieRuntime?.generation>0);
   const beforeArchiveNavigation=await observer.locator('#conversation-pane').elementHandle();
+  const previousTimeline=await observer.locator('#message-timeline').elementHandle();
   await observer.evaluate(href=>window.OieNavigation.go(href),url(chat,'&section=archived&filter=groups'));
   await observer.waitForURL(location=>location.searchParams.get('filter')==='groups');
-  assert(await beforeArchiveNavigation.evaluate(node=>!node.isConnected),'legacy filter variants reuse the archive conversation route');
+  await observer.waitForFunction(node=>!node.isConnected,previousTimeline);
+  assert(await beforeArchiveNavigation.evaluate(node=>node===document.getElementById('conversation-pane')),'legacy filter variants reuse the archive workspace');
+  assert.equal(await observer.locator('#conversation-pane').getAttribute('data-conversation-id'),chat.id);
+  assert.equal(await observer.locator('#message-timeline').count(),1);
   assert.equal(await archiveScope.locator('[data-conversation-row]').count(),5);
   const draft='Keep this exact draft while preferences change 😀';await page.locator('#message-composer').fill(draft);
   const geometry=await page.evaluate(async sibling=>{
