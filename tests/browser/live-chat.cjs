@@ -193,7 +193,8 @@ async function checkRefreshBurst(browser, url) {
   assert.equal(receipts.same.status,200);assert(receipts.same.body.accepted);assert.equal(receipts.foreign.status,409);assert.equal(receipts.changed.status,409);assert.equal(receipts.csrf.status,403);assert.equal(receipts.absent.status,404);assert.equal(state.effects,1,'receipt probes never create messages');
   findings.push('Pending bubble, in-bubble recovery icon, reload recovery and one canonical message; no extra status box or composer layout shift');
   const nativeContext=await browser.newContext({javaScriptEnabled:false}),nativePage=await nativeContext.newPage();await nativePage.goto(base+'/?chat='+chat+'&lang=en');assert(await nativePage.locator('[data-cancel-message]').isVisible(),'native queued cancellation remains available without scripting');await nativeContext.close();
-  await until(async()=>await page.locator('[data-cancel-message]').count()===1,'queued cancellation control');
+  assert.equal(await page.locator('[data-cancel-message]').count(),0,'no live cancel forms before activation');
+  assert.equal(await page.locator('[data-send-cancelable]').count(),1,'queued cancellation control');
   await page.route('**/ui/messages/cancel',async route=>{state.messages[0].sendState='submitted';state.messages[0].revisionId=id(999);await route.continue()});
   await outgoing.locator('[data-message-menu-trigger]').click();await outgoing.locator('[id^="cancel-message-"]').click();await page.locator('[data-toast-container]').getByText(/Cancellation was not applied/).waitFor();assert.equal(state.cancelEffects,0);
   await until(async()=>await page.locator('[data-message-id="'+state.messages[0].id+'"][data-send-state=submitted]').count()===1,'actual submitted projection');
