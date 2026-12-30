@@ -1,7 +1,9 @@
 # Oiê browser performance plan
 
-**Status** — Engineering proposal, 30 December 2026. The baseline is
-[v0.0.1-rc.65](releases/v0.0.1-rc.65.md). The proposed work is unimplemented.
+**Status** — Measured implementation, 30 December 2026. The baseline is
+[v0.0.1-rc.65](releases/v0.0.1-rc.65.md). See the [results and remaining
+bottlenecks](performance-results.md) for the implementation PRs, retained
+experiments and raw samples. The original plan and earlier baseline follow.
 The [specification](oie-spec.md) and [visual stability policy](ui-stability.md)
 define the behavior to preserve. The targets below are hypotheses for review.
 
@@ -76,7 +78,7 @@ Check which responses the actual ingress already compresses before changing
 the application. The proxy experiment does not establish the safety of
 compressing personalized HTML or caching unversioned resources.
 
-## Proposed sequence
+## Original sequence
 
 Each row is a separately reversible change or experiment. Compare it with
 rc.65 and the immediately preceding build. Record the result before expanding

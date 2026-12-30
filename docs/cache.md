@@ -106,14 +106,26 @@ per build and round. Simulated runs use Chromium network emulation with 80 ms
 latency, 10 Mbps down and 5 Mbps up. Both servers run locally.
 
 Each JSON line records one cold navigation, repeat navigation or chat switch.
+The last two optional arguments set expected rows per build. The defaults
+compare a 50-row baseline with a 20-row candidate. Use `20 20` or `50 50`
+for equivalent windows. Report different windows separately.
 Readiness requires the expected rows, a visible enabled composer and the
 timeline at the latest message for two animation frames. Compare median
 and p90 by action, build and message count. Each round contains four switches
-to 50 rows and one to a single row. Navigation transfer estimates use browser
+between the 50- and 300-message chats and one to a single row. Navigation transfer estimates use browser
 Resource Timing. Switch sizes describe the conversation fragment alone.
 Switch samples also include style and script timings from Chromium, which
 can overlap, and a count of pane elements declaring Alpine scopes. Service
 workers are blocked for this test. Use the offline suite separately.
+
+The default profile measures queued messages from the local engine. Set
+`OIE_BENCH_PROFILE` to `submitted`, `received` or `mixed` to compare other
+row presentations through a disposable BFF. The fixture changes message
+and reaction projections on loopback reads only. It does not deliver messages
+or model provider receipts. `mixed` rotates queued, submitted and received
+rows. Set `OIE_BENCH_ENGINE_DELAY_MS=80` to delay each engine read or write
+independently of browser network emulation. Compare profiles separately
+because the proxy and extra BFF process affect timings.
 
 ## Verification
 
