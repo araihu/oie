@@ -32,6 +32,33 @@ func TestMessageSourceContextKeepsWindowAndMetadataScoped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("bounded navigation", func(t *testing.T) {
+		selected := string(chat.ID)
+		for _, id := range []*string{nil, &selected} {
+			res, err := client.GetChatNavigationWithResponse(t.Context(), &engineapi.GetChatNavigationParams{ConversationId: id})
+			if err != nil || res.JSON200 == nil {
+				t.Fatal(res, err)
+			}
+			page := res.JSON200
+			if (page.Inbox != nil) != (id == nil) || page.Conversation == nil || len(page.Accounts.Items) == 0 || page.Engine.EventCursor == "" {
+				t.Fatal("invalid navigation scope", page)
+			}
+			if id == nil {
+				if len(page.Inbox.Items) == 0 || page.Inbox.Items[0].Id != page.Conversation.Id {
+					t.Fatal("wrong default selection")
+				}
+				continue
+			}
+			if page.Conversation.Id != selected || page.Latest == nil || page.Latest.Presentation == nil || len(page.Latest.Items) != 20 || page.Latest.NextCursor == nil {
+				t.Fatal("missing bounded latest window", page.Conversation, page.Latest)
+			}
+			for _, m := range page.Latest.Items {
+				if m.ConversationId != selected || m.AccountId != string(chat.AccountID) {
+					t.Fatal("cross-scope navigation", m.Id)
+				}
+			}
+		}
+	})
 	t.Run("optional latest page presentation", func(t *testing.T) {
 		include := true
 		limit := 5

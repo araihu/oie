@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/a-h/templ"
@@ -75,6 +76,8 @@ var presentationTimeScript []byte
 var localeFiles embed.FS
 
 type Server struct {
+	remoteNavigation    bool
+	navigationSupported atomic.Bool
 	pushAuth            *hostauth.Auth
 	pushService         *browserpush.Service
 	createHostedKey     func(*http.Request, string) (string, error)
@@ -205,6 +208,7 @@ type view struct {
 	InboxOnly                      bool
 	ReuseInbox                     bool
 	ConversationFiltersSupported   bool
+	navigationPage                 *engineapi.MessagePage
 	PagePresentationSupported      bool
 	UnreadTotalsSupported          bool
 	ScheduledDestinationsSupported bool
@@ -1233,17 +1237,8 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 		return
 	}
 	editor := v.requestLanguage
-	rawEngine, err := s.client.GetEngine(ctx, editor)
-	v.OfflineEngineStatus = offlineEngineStatus(rawEngine, err)
-	if err != nil {
-		v.Unavailable = true
-		return
-	}
-	engine, err := engineapi.ParseGetEngineResponse(rawEngine)
-	if err != nil || engine.JSON200 == nil {
-		if err == nil {
-			v.RemoteSignInURL = s.remoteSignIn(ctx, engine.ApplicationproblemJSON401)
-		}
+	engine, navigation := s.navigationSnapshot(ctx, r, v, fragment)
+	if engine == nil {
 		v.Unavailable = true
 		return
 	}
@@ -1278,9 +1273,25 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	chatSection := v.Section == "chats" || v.Section == "archived"
 	initialInbox := chatSection && r.URL.Path == "/" && fragment == ""
 	explicitChat := chatSection && fragment == "conversation" && v.ChatID != ""
-	conversation, ok := s.loadNavigationReads(ctx, v, initialInbox, explicitChat, editor)
-	if !ok {
-		return
+	var conversation *engineapi.GetConversationResponse
+	if navigation != nil {
+		v.setAccounts(navigation.Accounts.Items)
+		if inbox := navigation.Inbox; inbox != nil {
+			v.Chats = inbox.Items
+			if inbox.NextCursor != nil {
+				v.InboxNext = *inbox.NextCursor
+			}
+		}
+		if navigation.Conversation != nil {
+			conversation = &engineapi.GetConversationResponse{JSON200: navigation.Conversation}
+			v.navigationPage = navigation.Latest
+		}
+	} else {
+		var ok bool
+		conversation, ok = s.loadNavigationReads(ctx, v, initialInbox, explicitChat, editor)
+		if !ok {
+			return
+		}
 	}
 	if v.RefreshInbox {
 		var reads sync.WaitGroup

@@ -185,6 +185,14 @@ func (s *Server) GetConversation(ctx context.Context, r engineapi.GetConversatio
 	return engineapi.GetConversation200JSONResponse(conversation(c)), nil
 }
 func (s *Server) ListConversations(ctx context.Context, r engineapi.ListConversationsRequestObject) (engineapi.ListConversationsResponseObject, error) {
+	page, err := s.conversationPage(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return engineapi.ListConversations200JSONResponse(*page), nil
+}
+
+func (s *Server) conversationPage(ctx context.Context, r engineapi.ListConversationsRequestObject) (*engineapi.ConversationPage, error) {
 	in := application.ConversationQuery{Limit: 50, AccountIDs: searchAccountIDs(r.Params.AccountIds)}
 	p := r.Params
 	in.IncludeLatestMessagePageCount = p.IncludeLatestMessagePageCount != nil && *p.IncludeLatestMessagePageCount
@@ -232,7 +240,7 @@ func (s *Server) ListConversations(ctx context.Context, r engineapi.ListConversa
 		item.LatestMessagePageCount = c.LatestMessagePageCount
 		page.Items = append(page.Items, item)
 	}
-	return engineapi.ListConversations200JSONResponse(page), nil
+	return &page, nil
 }
 func (s *Server) SendMessage(ctx context.Context, r engineapi.SendMessageRequestObject) (engineapi.SendMessageResponseObject, error) {
 	if r.Body == nil {
@@ -284,6 +292,14 @@ func (s *Server) GetMessage(ctx context.Context, r engineapi.GetMessageRequestOb
 	return engineapi.GetMessage200JSONResponse(message(m)), nil
 }
 func (s *Server) ListMessages(ctx context.Context, r engineapi.ListMessagesRequestObject) (engineapi.ListMessagesResponseObject, error) {
+	page, err := s.messagePage(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return engineapi.ListMessages200JSONResponse(*page), nil
+}
+
+func (s *Server) messagePage(ctx context.Context, r engineapi.ListMessagesRequestObject) (*engineapi.MessagePage, error) {
 	limit := domain.LatestMessagePageSize
 	var cursor domain.ID
 	if r.Params.Limit != nil {
@@ -330,7 +346,7 @@ func (s *Server) ListMessages(ctx context.Context, r engineapi.ListMessagesReque
 			page.Presentation.AvatarHashes = &hashes
 		}
 	}
-	return engineapi.ListMessages200JSONResponse(page), nil
+	return &page, nil
 }
 func (s *Server) CancelMessage(ctx context.Context, r engineapi.CancelMessageRequestObject) (engineapi.CancelMessageResponseObject, error) {
 	if r.Body == nil {

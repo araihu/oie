@@ -150,6 +150,9 @@ func Start(parent context.Context, cfg Config) (_ *Server, err error) {
 			options = append(options, web.WithDiagnostics(cfg.Diagnostics, cfg.DiagnosticsKey, access))
 		}
 	}
+	if cfg.Role == "bff" {
+		options = append(options, web.WithRemoteNavigation())
+	}
 	if cfg.DevReload {
 		options = append(options, web.WithDevReload())
 	}
