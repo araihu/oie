@@ -629,7 +629,7 @@ window.OieRuntime.register('live', (life, route) => {
   function renderPendingSend(state='sending'){
     if(!journal?.pending || journal.scheduledAt || editingSchedule)return;
     if (journal.offline && state !== 'accepted') state = offlinePendingState(journal);
-    const timeline=document.querySelector('#message-timeline'),template=composer?.querySelector('[data-pending-send-template]');
+    const timeline=document.querySelector('#message-timeline'),template=document.querySelector('[data-pending-send-template]');
     if(!timeline||!template)return;
     if(!pendingBubble){
       if(!journal.submittedAt||Number.isNaN(Date.parse(journal.submittedAt)))saveDraft({...journal,submittedAt:new Date().toISOString()});
@@ -1223,7 +1223,7 @@ window.OieRuntime.register('live', (life, route) => {
       }
     }
   });
-  localizeTimes();
+  localizeTimes(route?.pane||document);
   const timelineOnOpen=document.getElementById('message-timeline');
   if(timelineOnOpen){
     const firstUnread=body.dataset.firstUnread&&timelineOnOpen.querySelector(`[data-message-id="${CSS.escape(body.dataset.firstUnread)}"]`);

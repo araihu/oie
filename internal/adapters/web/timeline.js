@@ -1,4 +1,4 @@
-window.OieRuntime.register('timeline',life=>{
+window.OieRuntime.register('timeline',(life,route)=>{
  'use strict';
  const root=document.getElementById('message-timeline');if(!root)return;
  const uuid=value=>/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value||''),tuple=(a,b)=>a.ms===b.ms?(a.id>b.id?1:a.id<b.id?-1:0):a.ms>b.ms?1:-1;
@@ -9,7 +9,9 @@ window.OieRuntime.register('timeline',life=>{
  let disposed=false,busy=false,epoch=0,controller,observer,resizer,anchor,follow=false,failed='',retryDirection='',refreshAgain=false,refreshPage,refreshStartedAt=0,liveAttached=false,older=false,newer=false,retryMode='page',retryTarget='',focusEpoch=0,focusPending=false;
  let unseenLiveMessages=false;
  let sourceSelected=!!document.body.dataset.focusMessage;
- let measuredScrollTop=root.scrollTop;
+ // A fresh pane starts at zero. Reading scrollTop here forces layout before
+ // timestamps, day dividers and the restored position have been applied.
+ let measuredScrollTop=route?.pane?0:root.scrollTop;
  let lastTop=measuredScrollTop;
  let correctedScrollTop;
  let exhaustedArchiveEdge='';

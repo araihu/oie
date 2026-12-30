@@ -50,23 +50,24 @@
  }
  function stopConversationLoading(){
   if(!pendingConversation)return;
-  const {timer,pane,overlay,covered,focus}=pendingConversation;
+  const {timer,overlay,covered,focus}=pendingConversation;
   pendingConversation=null;
   clearTimeout(timer);
+  if(!overlay)return;
   for(const node of covered??[])node.inert=false;
   const restoreFocus=focus?.isConnected&&(document.activeElement===document.body||overlay.contains(document.activeElement));
-  overlay.hidden=true;
-  overlay.querySelector('[data-conversation-placeholders]').replaceChildren();
-  if(overlay.parentElement!==pane)pane.append(overlay);
+  overlay.remove();
   if(restoreFocus)focus.focus({preventScroll:true});
  }
  function startConversationLoading(ctx){
-  const pane=ctx.target,overlay=pane.querySelector('[data-conversation-loading]');
-  if(!overlay)return;
-  const pending={ctx,pane,overlay};
+  const pane=ctx.target;
+  const pending={ctx,pane};
   pendingConversation=pending;
   pending.timer=setTimeout(()=>{
-   if(!overlay.isConnected||ctx.oieEpoch!==epoch)return;
+   if(!pane.isConnected||ctx.oieEpoch!==epoch)return;
+   const template=document.querySelector('template[data-conversation-loading-template]');
+   if(!template)return;
+   const overlay=pending.overlay=template.content.firstElementChild.cloneNode(true);
    const chat=pane.querySelector('.oie-chat-pane');
    const visible=chat.getClientRects().length>0;
    const timeline=visible&&chat.querySelector('.oie-timeline-frame');
@@ -80,7 +81,10 @@
      ? [...timeline.children].filter(child=>child!==overlay)
      : [node]);
     for(const node of pending.covered)node.inert=true;
-   }else if(covered){covered.inert=true;pending.covered=[covered];}
+   }else{
+    pane.append(overlay);
+    if(covered){covered.inert=true;pending.covered=[covered];}
+   }
    const params=new URL(ctx.request.action,location.href).searchParams;
    const row=document.querySelector(`#conversation-list [data-conversation-row="${CSS.escape(ctx.oieChat)}"]`);
    const estimate=params.get('message')||params.get('timelineCursor')?undefined:pageCount(row?.dataset.latestMessagePageCount);
@@ -199,7 +203,10 @@
    inbox.selectConversation(list,open?pane.dataset.conversationId:'');
   }
   for(const name of routeFields)document.body.dataset[name]=root.dataset[name]||'';
-  document.body.dataset.starGeneration='0';document.documentElement.lang=root.dataset.routeLocale;document.documentElement.dataset.mode=root.dataset.routeTheme;document.documentElement.classList.toggle('dark',root.dataset.routeTheme==='dark'||root.dataset.routeTheme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.querySelector('meta[name="oie-csrf"]')?.setAttribute('content',root.dataset.csrf||'');
+  document.body.dataset.starGeneration='0';
+  if(document.documentElement.lang!==root.dataset.routeLocale)document.documentElement.lang=root.dataset.routeLocale;
+  if(document.documentElement.dataset.mode!==root.dataset.routeTheme)document.documentElement.dataset.mode=root.dataset.routeTheme;
+  document.documentElement.classList.toggle('dark',root.dataset.routeTheme==='dark'||root.dataset.routeTheme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.querySelector('meta[name="oie-csrf"]')?.setAttribute('content',root.dataset.csrf||'');
  }
  function updateSidebar(sidebar, incoming, accountChanged){
   const links='a[data-oie-navigation-item]';
@@ -490,11 +497,10 @@
   remember();
   closeOverlays();
   runtime.stop();
-  const skeleton=pane.querySelector('[data-conversation-loading]');
   const avatarData=pane.querySelector('#oie-avatar-data');
   const chat=pane.querySelector('.oie-chat-pane');
   chat.replaceChildren(empty.content.cloneNode(true));
-  pane.replaceChildren(...[avatarData,chat,skeleton].filter(Boolean));
+  pane.replaceChildren(...[avatarData,chat].filter(Boolean));
   for(const field of ['conversationId','accountId','openDrawer','firstUnread','focusMessage','conversationRequest'])pane.dataset[field]='';
   for(const field of ['openChat','conversationRemoved','contextMissing','contextNewer'])pane.dataset[field]='false';
   history.pushState({htmx:true},'',link.href);
@@ -563,7 +569,7 @@
 
  },true);
  document.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||!pendingConversation||pendingConversation.overlay.hidden)return;
+  if(event.key!=='Escape'||!pendingConversation?.overlay)return;
   const picker=event.target.closest('[data-combobox]');
   if(picker?.querySelector('[role="combobox"][aria-expanded="true"]'))return;
   event.preventDefault();event.stopImmediatePropagation();
@@ -918,7 +924,7 @@
    upgrade(root);
   }
   else{
-   if(pendingConversation&&!pendingConversation.overlay.isConnected)stopConversationLoading();
+   if(pendingConversation&&!pendingConversation.pane.isConnected)stopConversationLoading();
    const pane=root.id==='conversation-pane'?root:null;
    if(!pane)inboxScroll=ctx?.oieInboxTop||0;
    routeState(pane);syncFilterLinks();
@@ -933,7 +939,7 @@
    const savedTimelineTop=saved?.['message-timeline']??(scheduleEditor?positions.get(previousURL)?.['message-timeline']:undefined);
    const restoreTimeline=(ctx?.oieHistory||!document.body.dataset.firstUnread)&&!new URL(location.href).searchParams.has('message');
    const timelineTop=restoreTimeline?savedTimelineTop:undefined;
-   if(booted)runtime.start({timelineTop});
+   if(booted)runtime.start({timelineTop,pane});
    else{
     // HTMX is ready before Alpine. Restore now so the reader can keep scrolling.
     earlyRestoredTimeline=timelineTop===undefined?null:document.getElementById('message-timeline');
