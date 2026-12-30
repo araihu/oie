@@ -485,6 +485,7 @@ html.dark .oie-avatar-user-indigo{--oie-sender-color:#9da3ed}
 html[data-message-markdown=false] .oie-original-message{display:block}
 html[data-message-markdown=false] .oie-rendered-message{display:none}
 .oie-plain-fallback{white-space:pre-wrap;overflow-wrap:anywhere}
+p.oie-plain-fallback{margin:0}
 .oie-rendered-message{white-space:normal;overflow-wrap:anywhere}
 .oie-rendered-message p{margin:0 0 .45em}
 .oie-rendered-message p:last-child{margin-bottom:0}
