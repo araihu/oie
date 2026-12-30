@@ -8,7 +8,7 @@
   const OfflineAudio = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
   const app = () => document.getElementById('oie-app');
-  const settings = () => document.querySelector('[data-notification-settings]');
+  const settings = () => window.OieRuntime.region('settings').querySelector('[data-notification-settings]');
   const desktop = () => window.OieDesktop?.notifications;
   const bannerKey = prefix + 'banners';
   const pushPath = '/ui/notification-push';
@@ -923,9 +923,15 @@
     }
   }
 
-  function sync() {
+  let focusFrame;
+  function sync(event) {
     void preparePush();
-    publishFocus();
+    // Publish once the pane has finished mounting. viewing() still checks
+    // the live document synchronously when a message arrives.
+    cancelAnimationFrame(focusFrame);
+    if (event?.type === 'oie:route-ready' && !document.hidden) {
+      focusFrame = requestAnimationFrame(() => publishFocus());
+    } else publishFocus();
     renderSettings();
     renderMute();
   }
@@ -967,7 +973,7 @@
   document.addEventListener('keydown', event => {
     if (event.isTrusted && soundEnabled()) void unlockSound();
   });
-  for (const name of ['oie:route-ready', 'oie:info-content', 'visibilitychange']) {
+  for (const name of ['oie:route-ready', 'oie:info-content', 'oie:settings-mounted', 'visibilitychange']) {
     document.addEventListener(name, sync);
   }
   window.addEventListener('oie:desktop-ready', sync);

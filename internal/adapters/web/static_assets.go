@@ -135,11 +135,12 @@ func linkAsset(source []byte, name string, dependency []byte) []byte {
 
 type browserAsset struct {
 	version string
+	data    []byte
 	http.Handler
 }
 
 func uiAsset(contentType string, data []byte) *browserAsset {
-	return &browserAsset{assetVersion(data), staticAsset(cachehttp.Revalidate, contentType, data)}
+	return &browserAsset{assetVersion(data), data, staticAsset(cachehttp.Revalidate, contentType, data)}
 }
 
 func browserFile(name string, hosted bool) *browserAsset {
@@ -246,6 +247,50 @@ var uiAssets = map[string]*browserAsset{
 	"/ui/preview-landscape.svg":       uiAsset("image/svg+xml", previewLandscape),
 	"/ui/theme.js":                    uiAsset("text/javascript", themeScript),
 	"/ui/live.js":                     uiAsset("text/javascript", liveScript),
+}
+
+// Keep the same classic-script evaluation and stylesheet cascade order. Build
+// from the delivered bytes so a versioned nested dependency also invalidates
+// its bundle. Keep individual URLs available to older pages and workers.
+func init() {
+	bundles := map[string][]string{
+		"/ui/workspace.css": {
+			"/ui/message-search.css", "/ui/conversation-search.css", "/ui/shared-actions.css",
+			"/ui/message-star.css", "/ui/timeline.css", "/ui/video.css",
+			"/ui/document.css", "/ui/emoji-picker.css", "/ui/mentions.css",
+			"/ui/reactions.css", "/ui/message-history.css", "/ui/message-correction.css",
+			"/ui/draft-link-preview.css", "/ui/scheduling.css",
+		},
+		"/ui/chat-controls.js": {
+			"/ui/actions.js", "/ui/notifications.js", "/ui/masonry.js",
+			"/ui/stars.js", "/ui/reactions.js", "/ui/sender.js",
+			"/ui/message-history.js", "/ui/conversation-preferences.js", "/ui/contacts.js",
+			"/ui/typing.js", "/ui/message-search.js", "/ui/conversation-search.js",
+		},
+		"/ui/attachments.js": {
+			"/ui/previews.js", "/ui/videos.js", "/ui/message-audio.js",
+			"/ui/video-thumbnails.js",
+		},
+		"/ui/workspace.js": {
+			"/ui/shared-content.js", "/ui/shared-actions.js", "/ui/room-archive.js",
+			"/ui/timeline.js", "/ui/reset-data.js",
+		},
+		"/ui/composer.js": {
+			"/ui/draft-link-preview.js", "/ui/scheduling.js", "/ui/read-state.js",
+			"/ui/emoji-picker.js", "/ui/emoji-completion.js", "/ui/mentions.js",
+		},
+	}
+	for name, files := range bundles {
+		kind, separator := "text/javascript", []byte("\n;\n")
+		if path.Ext(name) == ".css" {
+			kind, separator = "text/css", []byte("\n")
+		}
+		parts := make([][]byte, 0, len(files))
+		for _, file := range files {
+			parts = append(parts, browserFile(file, true).data)
+		}
+		uiAssets[name] = uiAsset(kind, bytes.Join(parts, separator))
+	}
 }
 
 func acceptsGzip(headers []string) bool {

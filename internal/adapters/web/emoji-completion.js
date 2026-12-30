@@ -75,11 +75,11 @@
         enabled = decodePreference(localStorage.getItem(preferenceKey));
       } catch { storageDenied = true; }
     }
-    const languagePicker = document.getElementById('emoji-shortcut-languages');
+    const languagePicker = window.OieRuntime.region('settings').getElementById('emoji-shortcut-languages');
     const form = document.getElementById('send-message-form');
     function applyPreference() {
       if (storageDenied) {
-        const warning = document.querySelector('[data-device-preference-warning]');
+        const warning = window.OieRuntime.region('settings').querySelector('[data-device-preference-warning]');
         if (warning) warning.hidden = false;
       }
       form?.dispatchEvent(new Event('oie:emoji-languages'));
@@ -91,6 +91,7 @@
       applyPreference();
     }
     syncLanguagePicker();
+    life.on(document, 'oie:settings-mounted', syncLanguagePicker);
     life.on(languagePicker, 'combobox:change', event => {
       if (event.detail?.id !== languagePicker.id || !Array.isArray(event.detail.values)) return;
       enabled = languages.filter(lang => event.detail.values.includes(lang));

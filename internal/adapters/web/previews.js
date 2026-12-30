@@ -1,8 +1,8 @@
 window.OieRuntime.register('previews', life => {
   'use strict';
   const labels=document.querySelector('#oie-preview-copy')?.dataset || {};
-  const viewer=document.querySelector('[data-image-viewer]');
-  const dialog=document.querySelector('#oie-image-viewer');
+  const viewer=window.OieRuntime.region('image').querySelector('[data-image-viewer]');
+  const dialog=window.OieRuntime.region('image').querySelector('#oie-image-viewer');
   const csrf=document.querySelector('meta[name="oie-csrf"]')?.content || '';
   const downloading=new Map(),refreshing=new Set();
   const preferenceKey='oie.device.auto-image-downloads.v1';
@@ -10,10 +10,10 @@ window.OieRuntime.register('previews', life => {
   try { automatic=localStorage.getItem(preferenceKey)!=='false'; }
   catch { automatic=window.OieRuntime.memory.get(preferenceKey)!==false;preferenceWarning(); }
   function preferenceWarning() {
-    const warning=document.querySelector('[data-device-preference-warning]');if(warning)warning.hidden=false;
+    const warning=window.OieRuntime.region('settings').querySelector('[data-device-preference-warning]');if(warning)warning.hidden=false;
   }
   function showPreference() {
-    for(const control of document.querySelectorAll('[data-auto-image-downloads]'))control.checked=automatic;
+    for(const control of window.OieRuntime.region('settings').querySelectorAll('[data-auto-image-downloads]'))control.checked=automatic;
   }
   showPreference();
   life.on(document,'change',event=>{
@@ -153,6 +153,7 @@ window.OieRuntime.register('previews', life => {
   }
   function expand(scope,fromMenu=false) {
     if(!dialog||!viewer)return;
+    window.OieRuntime.mountRegion('image');
     viewing=scope.dataset.previewId;menuOpener=fromMenu;viewerOrigin=contextOf(scope);state(viewer).viewerActive=true;updateViewer(scope);
     window.dispatchEvent(new CustomEvent('modal:open',{detail:{id:'oie-image-viewer'}}));
   }

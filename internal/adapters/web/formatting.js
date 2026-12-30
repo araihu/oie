@@ -9,8 +9,8 @@ window.OieRuntime.register('formatting', life => {
     const anchor=timeline&&!follow&&[...timeline.querySelectorAll('[data-message-id]')].find(el=>el.getBoundingClientRect().bottom>=timeline.getBoundingClientRect().top);
     const top=anchor && anchor.getBoundingClientRect().top;
     document.documentElement.dataset.messageMarkdown=String(enabled);
-    for(const input of document.querySelectorAll('[data-render-markdown]'))input.checked=enabled;
-    if(storageDenied){const warning=document.querySelector('[data-device-preference-warning]');if(warning)warning.hidden=false;}
+    for(const input of window.OieRuntime.region('settings').querySelectorAll('[data-render-markdown]'))input.checked=enabled;
+    if(storageDenied){const warning=window.OieRuntime.region('settings').querySelector('[data-device-preference-warning]');if(warning)warning.hidden=false;}
     if(!preserve)return;
     life.raf(()=>{if(!timeline)return;if(follow)timeline.scrollTop=timeline.scrollHeight;else if(anchor?.isConnected)timeline.scrollTop+=anchor.getBoundingClientRect().top-top;});
   }

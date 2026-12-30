@@ -279,7 +279,7 @@ window.OieRuntime.register('video-thumbnails', life => {
 
   function setAutomatic(value) {
     automatic = value;
-    for (const control of document.querySelectorAll('[data-auto-video-thumbnails]')) control.checked = value;
+    for (const control of window.OieRuntime.region('settings').querySelectorAll('[data-auto-video-thumbnails]')) control.checked = value;
     if (value) {
       for (const card of visible) if (card.isConnected) request(card);
     } else cancelOffscreen();

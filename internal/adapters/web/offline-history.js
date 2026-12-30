@@ -196,7 +196,7 @@
       select.removeAttribute('aria-disabled');
       if (refreshPending) { refreshPending = false; refresh(); }
     });
-  });
+  }, {settings:true});
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     const control = keepControl();

@@ -91,12 +91,21 @@ immutable one-year lifetime. Unknown, duplicate or stale versions revalidate.
 Development pages retain mutable aliases. A change of runtime between local
 and hosted modes also changes its URL.
 
+The main page groups related classic scripts and styles in their original
+execution and cascade order. Each bundle uses the versioned bytes of its
+members and has its own digest. Individual URLs remain available for older
+documents. The recorder loads its audio modules on demand.
+
 Hosted sessions still authorize each network request. Only verified static
 versions without Set-Cookie can keep this private cache policy after the
 hosted guard. Signed-out failures and personalized responses stay `no-store`.
 The offline worker retains its own unversioned shell and revision check. This optimization excludes the
 initial HTML document, API responses, event streams and user content.
-Conversation fragments keep their separate compression path.
+Conversation fragments and timeline pages negotiate gzip separately while
+remaining `no-store`. Timeline responses containing the request token stay
+uncompressed. Closed settings, conversation creation and viewer controls
+travel in the document as inert templates and mount on first use without
+another request.
 
 ### Paired browser benchmark
 

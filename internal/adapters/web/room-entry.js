@@ -1,6 +1,6 @@
 window.OieRuntime.register('room-entry', life => {
   'use strict';
-  const join = document.querySelector('#join-room-form');
+  const join = window.OieRuntime.region('picker').querySelector('#join-room-form');
   const preview = join?.querySelector('[data-room-preview]');
   let request, directoryRequest;
   const directory = join?.querySelector('[data-room-directory]');

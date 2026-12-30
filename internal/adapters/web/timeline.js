@@ -311,6 +311,7 @@ window.OieRuntime.register('timeline',(life,route)=>{
   const row=direction==='older'?root.querySelector(':scope>[data-message-source]'):rows().at(-1);
   if(!row||needsArchive(direction,{ms:Number(row.dataset.createdMs)}))return;
   const url=endpoint('page',direction,row.dataset.messageId);
+  if(bufferedPage&&currentBuffer(bufferedPage,url))return;
   discardBuffer();
   const controller=new AbortController(),timeout=life.timeout(()=>controller.abort(),12000);
   const buffer={
@@ -612,7 +613,12 @@ window.OieRuntime.register('timeline',(life,route)=>{
   // Read one viewport ahead, with disjoint trigger zones in a short timeline.
   const lead=Math.min(height,range/3);
   const distance=movedUp?top:range-top;
-  if(distance<=lead)request('page',movedUp?'older':'newer',false,'',{early:true});
+  const direction=movedUp?'older':'newer';
+  if(distance<=lead)request('page',direction,false,'',{early:true});
+  // Start the first read on scroll intent, without fetching history for
+  // every chat visited. Reuse the same scoped buffer as subsequent pages.
+  else if(movedUp&&liveAttached&&!newer&&distance<=2*height&&!bufferedPage&&
+    root.querySelectorAll(':scope>[data-message-source]').length<50)prefetchNext(direction);
  }
  life.on(root,'scroll',()=>{
   const top=root.scrollTop,delta=top-lastTop;

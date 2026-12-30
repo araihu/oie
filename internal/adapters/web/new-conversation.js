@@ -1,5 +1,5 @@
 window.OieRuntime.register('new-conversation-picker', life => {
-  const dialog = document.querySelector('#new-conversation-picker');
+  const dialog = window.OieRuntime.region('picker').querySelector('#new-conversation-picker');
   const trigger = document.querySelector('[data-new-conversation]');
   if (!dialog) return;
 
@@ -121,6 +121,7 @@ window.OieRuntime.register('new-conversation-picker', life => {
     const mobile = matchMedia('(max-width:720px), (pointer:coarse) and (max-height:600px)').matches;
     const focus = step || mobile ? title : search;
     if (!dialog.open) {
+      window.OieRuntime.mountRegion('picker');
       focus.setAttribute('autofocus', '');
       dialog.showModal();
       focus.removeAttribute('autofocus');
@@ -278,4 +279,4 @@ window.OieRuntime.register('new-conversation-picker', life => {
     cancel();
     if (dialog.open) dialog.close();
   });
-});
+}, {shell:true});

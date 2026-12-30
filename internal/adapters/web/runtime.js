@@ -54,12 +54,7 @@
   if(active)return;
   active=true;
   generation++;
-  for(const [name,{init}] of modules){
-   if(scopes.has(name))continue;
-   const life=scope();
-   scopes.set(name,life);
-   init(life,options);
-  }
+  for(const name of modules.keys())activate(name,options);
   document.dispatchEvent(new CustomEvent('oie:route-ready',{detail:{generation}}));
  }
  function stop(replacing){
@@ -70,14 +65,43 @@
    scopes.delete(name);
   }
  }
- function register(name,init,{shell=false}={}){
-  modules.set(name,{init,shell});
+ // Settings have no pane-owned state. Bind their forms only once, when
+ // the drawer is mounted. A full route replacement still disposes them.
+ function activate(name,options){
+  const module=modules.get(name);
+  if(scopes.has(name)||module.settings&&routeSlot('settings'))return;
+  const life=scope();
+  scopes.set(name,life);
+  module.init(life,options);
+ }
+ function register(name,init,{shell=false,settings=false}={}){
+  modules.set(name,{init,shell:shell||settings,settings});
   scopes.get(name)?.dispose();
   scopes.delete(name);
-  if(active){
-   const life=scope();
-   scopes.set(name,life);
-   init(life);
+  if(active)activate(name);
+ }
+ // Keep the original nodes so listeners, pending room entries and device
+ // preferences prepared before opening survive adoption into the document.
+ function routeSlot(name){
+  return document.querySelector('template[data-route-slot="'+name+'"]');
+ }
+ function region(name){
+  return routeSlot(name)?.content||document;
+ }
+ function mountRegion(name){
+  const slot=routeSlot(name);
+  if(!slot)return;
+  const nodes=[...slot.content.children];
+  const mount=()=>{
+   slot.replaceWith(slot.content);
+   for(const node of nodes)window.Alpine?.initTree(node);
+  };
+  if(window.Alpine?.mutateDom)window.Alpine.mutateDom(mount);else mount();
+  if(name!=='settings')for(const node of nodes)window.htmx?.process(node);
+  if(name==='picker')document.dispatchEvent(new Event('oie:picker-mounted'));
+  if(active&&name==='settings'){
+   for(const [key,module] of modules)if(module.settings)activate(key);
+   document.dispatchEvent(new Event('oie:settings-mounted'));
   }
  }
  // Component IDs, ARIA references and Alpine bindings all refer to the
@@ -115,5 +139,5 @@
  function queryRows(rows,selector){
   return rows ? rows.flatMap(row=>[...row.querySelectorAll(selector)]) : document.querySelectorAll(selector);
  }
- window.OieRuntime={memory,queryRows,presentationText,messageControls,mountChatControl,onIOSFileOpen,request,saveFile,register,start,stop,get generation(){return generation}};
+ window.OieRuntime={memory,region,mountRegion,queryRows,presentationText,messageControls,mountChatControl,onIOSFileOpen,request,saveFile,register,start,stop,get generation(){return generation}};
 })();
