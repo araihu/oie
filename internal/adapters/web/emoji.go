@@ -18,18 +18,23 @@ var emojiStylesheet []byte
 //go:embed emoji/*.json emoji/LICENSE.txt
 var emojiFiles embed.FS
 
+var emojiAssets = map[string]http.Handler{
+	"/ui/emoji-picker.js":     uiAsset("text/javascript", emojiScript),
+	"/ui/emoji-completion.js": uiAsset("text/javascript", emojiCompletionScript),
+	"/ui/emoji-picker.css":    uiAsset("text/css", emojiStylesheet),
+}
+
 // Emoji catalogs are static UI assets, not an engine operation. The browser
 // loads its localized catalog when emoji browsing or completion begins.
 func serveEmojiAsset(w http.ResponseWriter, r *http.Request) bool {
+	if asset := emojiAssets[r.URL.Path]; asset != nil {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		asset.ServeHTTP(w, r)
+		return true
+	}
 	var data []byte
-	mime := "text/javascript"
+	var mime string
 	switch r.URL.Path {
-	case "/ui/emoji-picker.js":
-		data = emojiScript
-	case "/ui/emoji-completion.js":
-		data = emojiCompletionScript
-	case "/ui/emoji-picker.css":
-		data, mime = emojiStylesheet, "text/css"
 	case "/ui/emoji/en.json", "/ui/emoji/pt-BR.json":
 		data, _ = emojiFiles.ReadFile("emoji/" + r.URL.Path[len("/ui/emoji/"):])
 		mime = "application/json"

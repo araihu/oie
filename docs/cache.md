@@ -75,6 +75,46 @@ not proof of a verified file hash. Server-generated document thumbnail storage
 and HTTP serving of those derived thumbnails remain a possible later adapter;
 the current implementation stores derived previews in the browser.
 
+### Static delivery
+
+Oiê negotiates gzip for embedded UI scripts, styles and SVGs, including
+the public Goshtoso assets served under `/assets/`. Each handler prepares
+the compressed bytes once on first use and retains them only when smaller.
+The two representations vary on `Accept-Encoding` and each has a strong
+ETag computed from its own bytes. Byte ranges use the identity representation.
+Query strings and missing paths do not create cache entries.
+
+Existing freshness and access rules still apply. In particular, hosted browser
+routes keep their outer `no-store` policy. This optimization excludes the
+initial HTML document, API responses, event streams and user content.
+Conversation fragments keep their separate compression path.
+
+### Paired browser benchmark
+
+Build the candidate with `make build`, install the browser dependencies with
+`npm ci --prefix tests/browser` and ensure Playwright Chromium is installed.
+Pass two local Oiê binaries built with the same settings.
+
+```sh
+node tests/browser/benchmark-delivery.cjs /path/to/baseline/oie bin/oie local 8 > local.jsonl
+node tests/browser/benchmark-delivery.cjs /path/to/baseline/oie bin/oie simulated 6 > simulated.jsonl
+```
+
+The runner starts disposable instances, each with 60 conversations and 465
+queued messages. It alternates build order and creates a fresh browser context
+per build and round. Simulated runs use Chromium network emulation with 80 ms
+latency, 10 Mbps down and 5 Mbps up. Both servers run locally.
+
+Each JSON line records one cold navigation, repeat navigation or chat switch.
+Readiness requires the expected rows, a visible enabled composer and the
+timeline at the latest message for two animation frames. Compare median
+and p90 by action, build and message count. Each round contains four switches
+to 50 rows and one to a single row. Navigation transfer estimates use browser
+Resource Timing. Switch sizes describe the conversation fragment alone.
+Switch samples also include style and script timings from Chromium, which
+can overlap, and a count of pane elements declaring Alpine scopes. Service
+workers are blocked for this test. Use the offline suite separately.
+
 ## Verification
 
 `tests/browser/cache.cjs` verifies TTL, byte/count/entry limits, resource rejection,

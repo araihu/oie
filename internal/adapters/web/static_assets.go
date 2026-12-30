@@ -1,0 +1,215 @@
+package web
+
+import (
+	"bytes"
+	"compress/gzip"
+	"io/fs"
+	"mime"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/araihu/goshtoso/assets"
+	"github.com/araihu/oie/internal/adapters/cachehttp"
+	"github.com/araihu/oie/internal/adapters/web/appicons"
+)
+
+// Only embedded files can enter this path. Never select compression for a
+// dynamic response just by inspecting its MIME type.
+func staticAsset(policy cachehttp.Policy, contentType string, data []byte) http.Handler {
+	tag := cachehttp.Digest(data)
+	kind, _, _ := mime.ParseMediaType(contentType)
+	compressible := kind == "text/javascript" || kind == "application/javascript" || kind == "text/css" || kind == "image/svg+xml"
+	// Prepare each representation at most once, and only if requested.
+	compressed := sync.OnceValues(func() ([]byte, string) {
+		return compressStatic(kind, data)
+	})
+	return policy.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Type", contentType)
+		body, etag := data, tag
+		if compressible {
+			h.Add("Vary", "Accept-Encoding")
+			if r.Header.Get("Range") == "" && h.Get("Content-Encoding") == "" && acceptsGzip(r.Header.Values("Accept-Encoding")) {
+				if encoded, encodedTag := compressed(); encoded != nil {
+					body, etag = encoded, encodedTag
+					h.Set("Content-Encoding", "gzip")
+				}
+			}
+		}
+		h.Set("ETag", etag)
+		// ServeContent implements byte ranges and If-Match. For full responses,
+		// write the shared bytes directly instead of allocating a copy buffer.
+		if r.Header.Get("Range") != "" || r.Header.Get("If-Match") != "" {
+			http.ServeContent(w, r, r.URL.Path, time.Time{}, bytes.NewReader(body))
+			return
+		}
+		h.Set("Content-Length", strconv.Itoa(len(body)))
+		_, _ = w.Write(body)
+	}))
+}
+
+func compressStatic(kind string, data []byte) ([]byte, string) {
+	var buf bytes.Buffer
+	// The wallpaper SVG embeds a large base64 WebP. The default compressor
+	// stores most of it uncompressed.
+	level := gzip.DefaultCompression
+	if kind == "image/svg+xml" {
+		level = gzip.BestCompression
+	}
+	z, err := gzip.NewWriterLevel(&buf, level)
+	if err != nil {
+		return nil, ""
+	}
+	if _, err = z.Write(data); err != nil || z.Close() != nil || buf.Len() >= len(data) {
+		return nil, ""
+	}
+	return buf.Bytes(), cachehttp.Digest(buf.Bytes())
+}
+
+// The cache is bounded by the embedded filesystem. Only successful reads of
+// canonical names are retained, never arbitrary request URLs or query strings.
+type staticFiles struct {
+	files    fs.FS
+	handlers sync.Map
+}
+
+func (s *staticFiles) lookup(name, contentType string, policy cachehttp.Policy) http.Handler {
+	if handler, ok := s.handlers.Load(name); ok {
+		return handler.(http.Handler)
+	}
+	if !fs.ValidPath(name) {
+		return nil
+	}
+	data, err := fs.ReadFile(s.files, name)
+	if err != nil {
+		return nil
+	}
+	handler, _ := s.handlers.LoadOrStore(strings.Clone(name), staticAsset(policy, contentType, data))
+	return handler.(http.Handler)
+}
+
+// GoshtosoAssets serves the library's public static text files with the
+// library's cache policy. Other requests still use its normal handler.
+func GoshtosoAssets() http.Handler {
+	files := &staticFiles{files: assets.FS()}
+	fallback := assets.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/assets/")
+		switch ext := path.Ext(name); ext {
+		case ".js", ".mjs", ".css", ".svg":
+			if serve := files.lookup(name, mime.TypeByExtension(ext), cachehttp.Policy{Control: assets.CacheControl(name)}); serve != nil {
+				serve.ServeHTTP(w, r)
+				return
+			}
+		}
+		fallback.ServeHTTP(w, r)
+	})
+}
+
+func uiAsset(contentType string, data []byte) http.Handler {
+	return staticAsset(cachehttp.Revalidate, contentType, data)
+}
+
+var hostedRuntimeAsset = uiAsset("text/javascript", hostedRuntimeScript)
+
+var uiAssets = map[string]http.Handler{
+	"/ui/draft-link-preview.js":       uiAsset("text/javascript", draftLinkPreviewScript),
+	"/ui/draft-link-preview.css":      uiAsset("text/css", draftLinkPreviewStylesheet),
+	"/ui/message-retractions.js":      uiAsset("text/javascript", messageRetractionsScript),
+	"/ui/forwarding.js":               uiAsset("text/javascript", forwardingScript),
+	"/ui/scheduling.js":               uiAsset("text/javascript", schedulingScript),
+	"/ui/scheduling.css":              uiAsset("text/css", schedulingStylesheet),
+	"/ui/wavesurfer/LICENSE":          uiAsset("text/plain; charset=utf-8", waveSurferLicense),
+	"/ui/wavesurfer/player.mjs":       uiAsset("text/javascript", waveSurferPlayer),
+	"/ui/wavesurfer/record.mjs":       uiAsset("text/javascript", waveSurferRecorder),
+	"/ui/message-audio.js":            uiAsset("text/javascript", messageAudioScript),
+	"/ui/audio-duration.js":           uiAsset("text/javascript", audioDurationScript),
+	"/ui/sidebar.js":                  uiAsset("text/javascript", sidebarScript),
+	"/ui/masonry.js":                  uiAsset("text/javascript", masonryScript),
+	"/ui/presentation-time.js":        uiAsset("text/javascript", presentationTimeScript),
+	"/ui/reset-data.js":               uiAsset("text/javascript", resetDataScript),
+	"/ui/event-stream.js":             uiAsset("text/javascript", eventStreamScript),
+	"/ui/inbox-cache.js":              uiAsset("text/javascript", inboxCacheScript),
+	"/ui/mentions.js":                 uiAsset("text/javascript", mentionsScript),
+	"/ui/mentions.css":                uiAsset("text/css", mentionsStylesheet),
+	"/ui/notifications.js":            uiAsset("text/javascript", notificationScript),
+	"/ui/notification-worker.js":      uiAsset("text/javascript", notificationWorkerScript),
+	"/ui/notification.wav":            uiAsset("audio/wav", notificationSound),
+	"/ui/room-management.js":          uiAsset("text/javascript", roomManagementScript),
+	"/ui/new-conversation.js":         uiAsset("text/javascript", conversationPickerScript),
+	"/ui/room-entry.js":               uiAsset("text/javascript", roomEntryScript),
+	appicons.SpriteURL:                uiAsset("image/svg+xml", appIconSprite),
+	"/ui/room-archive.js":             uiAsset("text/javascript", roomArchiveScript),
+	"/ui/timeline.js":                 uiAsset("text/javascript", timelineScript),
+	"/ui/timeline.css":                uiAsset("text/css", timelineStylesheet),
+	"/ui/cache.js":                    uiAsset("text/javascript", cacheScript),
+	"/ui/cache/LICENSE.md":            uiAsset("text/plain; charset=utf-8", cacheLibraryLicense),
+	"/ui/cache/lru-cache.min.mjs":     uiAsset("text/javascript", cacheLibrary),
+	"/ui/documents.js":                uiAsset("text/javascript", documentsScript),
+	"/ui/document.css":                uiAsset("text/css", documentStylesheet),
+	"/ui/video-thumbnails.js":         uiAsset("text/javascript", videoThumbnailsScript),
+	"/ui/video-frames.js":             uiAsset("text/javascript", videoFramesScript),
+	"/ui/video-fallback.js":           uiAsset("text/javascript", videoFallbackScript),
+	"/ui/video-indexed.js":            uiAsset("text/javascript", videoIndexedScript),
+	"/ui/videos.js":                   uiAsset("text/javascript", videosScript),
+	"/ui/video.css":                   uiAsset("text/css", videosStylesheet),
+	"/ui/typing.js":                   uiAsset("text/javascript", typingScript),
+	"/ui/contacts.js":                 uiAsset("text/javascript", contactsScript),
+	"/ui/viewport.js":                 uiAsset("text/javascript", viewportScript),
+	"/ui/reactions.js":                uiAsset("text/javascript", reactionsScript),
+	"/ui/reactions.css":               uiAsset("text/css", reactionsStylesheet),
+	"/ui/message-correction.css":      uiAsset("text/css", messageCorrectionStylesheet),
+	"/ui/message-star.css":            uiAsset("text/css", messageStarStylesheet),
+	"/ui/shared-actions.js":           uiAsset("text/javascript", sharedActionsScript),
+	"/ui/shared-actions.css":          uiAsset("text/css", sharedActionsStylesheet),
+	"/ui/read-state.js":               uiAsset("text/javascript", readStateScript),
+	"/ui/runtime.js":                  uiAsset("text/javascript", runtimeScript),
+	"/ui/navigation.js":               uiAsset("text/javascript", navigationScript),
+	"/ui/shared-content.js":           uiAsset("text/javascript", sharedScript),
+	"/ui/actions.js":                  uiAsset("text/javascript", actionsScript),
+	"/ui/diagnostics.js":              uiAsset("text/javascript", diagnosticsScript),
+	"/ui/stars.js":                    uiAsset("text/javascript", starsScript),
+	"/ui/message-history.js":          uiAsset("text/javascript", messageHistoryScript),
+	"/ui/message-history.css":         uiAsset("text/css", messageHistoryStylesheet),
+	"/ui/sender.js":                   uiAsset("text/javascript", senderScript),
+	"/ui/message-search.js":           uiAsset("text/javascript", messageSearchScript),
+	"/ui/message-search.css":          uiAsset("text/css", messageSearchStylesheet),
+	"/ui/conversation-search.js":      uiAsset("text/javascript", conversationSearchScript),
+	"/ui/conversation-search.css":     uiAsset("text/css", conversationSearchStylesheet),
+	"/ui/conversation-preferences.js": uiAsset("text/javascript", conversationPreferencesScript),
+	"/ui/formatting.js":               uiAsset("text/javascript", formattingScript),
+	"/ui/previews.js":                 uiAsset("text/javascript", previewsScript),
+	"/ui/app.css":                     uiAsset("text/css", stylesheet),
+	"/ui/chat-pattern.svg":            uiAsset("image/svg+xml", chatPattern),
+	"/ui/preview-landscape.svg":       uiAsset("image/svg+xml", previewLandscape),
+	"/ui/theme.js":                    uiAsset("text/javascript", themeScript),
+	"/ui/live.js":                     uiAsset("text/javascript", liveScript),
+}
+
+func acceptsGzip(headers []string) bool {
+	wildcard := false
+	for _, header := range headers {
+		for entry := range strings.SplitSeq(header, ",") {
+			coding, parameter, hasParameter := strings.Cut(entry, ";")
+			coding = strings.ToLower(strings.TrimSpace(coding))
+			if coding != "gzip" && coding != "*" {
+				continue
+			}
+			allowed := true
+			if hasParameter {
+				key, value, ok := strings.Cut(strings.TrimSpace(parameter), "=")
+				q, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+				allowed = ok && strings.EqualFold(strings.TrimSpace(key), "q") && err == nil && q > 0 && q <= 1
+			}
+			if coding == "gzip" {
+				return allowed
+			}
+			wildcard = allowed
+		}
+	}
+	return wildcard
+}
