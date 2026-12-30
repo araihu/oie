@@ -39,6 +39,12 @@ func TestStaticAssetRepresentations(t *testing.T) {
 	}{
 		{"/ui/app.css?v=test", ui, "no-cache"},
 		{"/ui/runtime.js", ui, "no-cache"},
+		{"/ui/workspace.css", ui, "no-cache"},
+		{"/ui/chat-controls.js", ui, "no-cache"},
+		{"/ui/attachments.js", ui, "no-cache"},
+		{"/ui/workspace.js", ui, "no-cache"},
+		{"/ui/composer.js", ui, "no-cache"},
+
 		{"/ui/wavesurfer/player.mjs", ui, "no-cache"},
 		{"/ui/chat-pattern.svg", ui, "no-cache"},
 		{"/ui/emoji-picker.js", ui, "no-cache"},

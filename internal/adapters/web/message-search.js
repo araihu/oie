@@ -272,7 +272,7 @@ window.OieRuntime.register('message-search',life=>{
 });
 
 window.OieRuntime.register('quick-message-search',life=>{
- const dialog=document.getElementById('oie-quick-search');
+ const dialog=window.OieRuntime.region('search').getElementById('oie-quick-search');
  const root=dialog?.querySelector('[data-quick-search]'),app=document.getElementById('oie-app');
  const engine=app?.dataset.engineId;
  if(!root||!engine)return;
@@ -294,6 +294,7 @@ window.OieRuntime.register('quick-message-search',life=>{
   abort();input.value='';lastCursor='';results.replaceChildren();pager.replaceChildren();feedback();
  }
  function modal(action){
+  if(action==='open')window.OieRuntime.mountRegion('search');
   window.dispatchEvent(new CustomEvent('modal:'+action,{detail:{id:dialog.id}}));
  }
  function consume(response,cursor){

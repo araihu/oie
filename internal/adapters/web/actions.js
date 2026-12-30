@@ -268,7 +268,7 @@ window.OieRuntime.register('diagnostics', life => {
     });
   }
   life.cleanup(close);
-});
+}, {settings:true});
 
 window.OieRuntime.register('audio', life => {
   const players = new Set();
@@ -491,7 +491,7 @@ window.OieRuntime.register('engine-retention', life => {
   life.on(document, 'submit', event => {
     if (event.target.hasAttribute('data-engine-retention')) event.preventDefault();
   });
-});
+}, {settings:true});
 
 window.OieRuntime.register('download-retention', life => {
   const section = document.querySelector('[data-download-retention]');
@@ -568,7 +568,7 @@ window.OieRuntime.register('download-retention', life => {
     update('clear');
   });
   life.raf(() => { if (section.closest('[role="dialog"]')?.getClientRects().length) update(); });
-});
+}, {settings:true});
 
 window.OieRuntime.register('access-keys', life => {
   const form = document.querySelector('[data-create-access-key]');
@@ -646,7 +646,7 @@ window.OieRuntime.register('access-keys', life => {
       }
     }
   });
-});
+}, {settings:true});
 
 window.OieRuntime.register('global-read-receipts', life => {
   const section = document.getElementById('engine-read-receipts-settings');
@@ -691,7 +691,7 @@ window.OieRuntime.register('global-read-receipts', life => {
     form.hidden = !ctx.oieReadReceiptsReady;
     error.hidden = Boolean(ctx.oieReadReceiptsReady);
   });
-});
+}, {settings:true});
 
 window.OieRuntime.register('conversation-read-receipt-settings', life => {
   life.on(document, 'htmx:after:request', event => {
@@ -879,7 +879,7 @@ window.OieRuntime.register('settings-pages', life => {
   // A pane swap keeps the closed drawer mounted. Opening it calls show()
   // with the requested page, so leave its scroll position alone until then.
   if (stack.closest('[role=dialog]')?.style.display !== 'none') show(stack.dataset.startPage,false);
-});
+}, {settings:true});
 
 // A finite conversation override needs a deliberate day count before submission.
 window.OieRuntime.register('conversation-retention', life => {

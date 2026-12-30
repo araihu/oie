@@ -8,10 +8,14 @@ window.OieRuntime.register('scheduling', life => {
       return value === 'HD' || value === 'OG' ? value : 'SD';
     } catch { return 'SD'; }
   }
-  const qualitySetting = document.querySelector('[data-media-default]');
+  const qualitySetting = window.OieRuntime.region('settings').querySelector('[data-media-default]');
   if (qualitySetting) {
-    qualitySetting.value = preferredQuality();
-    qualitySetting.dispatchEvent(new Event('input', {bubbles: true}));
+    const syncQuality = () => {
+      qualitySetting.value = preferredQuality();
+      qualitySetting.dispatchEvent(new Event('input', {bubbles: true}));
+    };
+    syncQuality();
+    life.on(document, 'oie:settings-mounted', syncQuality);
     life.on(qualitySetting, 'change', () => {
       try { localStorage.setItem(qualityKey, qualitySetting.value); } catch { /* Storage unavailable. */ }
     });
@@ -538,10 +542,6 @@ window.OieRuntime.register('scheduling', life => {
     function syncRecordButton() {
       if (life.signal.aborted) return;
       const enabled = canRecord();
-      if (enabled && !recording && !recordingModules) {
-        // Have both modules ready when the Record gesture opens the audio context.
-        void loadRecordingModules().catch(() => {});
-      }
       if (recording && !enabled) {
         cancelRecording();
         return;
@@ -860,6 +860,12 @@ window.OieRuntime.register('scheduling', life => {
       }
     }
 
+    // Preload on recording intent. Keyboard activation and direct clicks
+    // also await the same promise in startRecording.
+    function prepareRecording() {
+      if (!recording && canRecord()) void loadRecordingModules().catch(() => {});
+    }
+    for (const event of ['pointerenter', 'focus', 'pointerdown']) life.on(primary, event, prepareRecording);
     life.on(primary, 'click', event => {
       if (!recording && !canRecord()) return;
       event.preventDefault();

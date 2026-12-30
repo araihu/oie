@@ -128,43 +128,21 @@ templ page(v view) {
 <script src={templ.URL(v.assetURL("/ui/new-conversation.js"))}></script>
 <script src={templ.URL(v.assetURL("/ui/room-management.js"))}></script>
 			@head.Dependencies(head.WithLocalRuntime())
+if v.Selected != nil && (v.Section == "chats" || v.Section == "archived" || v.Section == "") {
+<link rel="preload" as="image" fetchpriority="low" href={templ.URL(v.assetURL("/ui/chat-pattern.svg"))}/>
+}
 			<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/app.css"))}/>
-<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/message-search.css"))}/>
-<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/conversation-search.css"))}/>
-			<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/shared-actions.css"))}/><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/message-star.css"))}/>
-<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/timeline.css"))}/>
-<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/video.css"))}/>
-<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/document.css"))}/>
-<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/emoji-picker.css"))}/><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/mentions.css"))}/>
-<script src={templ.URL(v.assetURL("/ui/actions.js"))} defer></script><script src={templ.URL(v.assetURL("/ui/notifications.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/masonry.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/stars.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/reactions.js"))} defer></script><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/reactions.css"))}/>
-<script src={templ.URL(v.assetURL("/ui/sender.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/message-history.js"))} defer></script>
-<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/message-history.css"))}/>
-<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/message-correction.css"))}/>
-<script src={templ.URL(v.assetURL("/ui/conversation-preferences.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/contacts.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/typing.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/message-search.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/conversation-search.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/previews.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/videos.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/message-audio.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/video-thumbnails.js"))} defer></script>
+<link rel="stylesheet" href={templ.URL(v.assetURL("/ui/workspace.css"))}/>
+<script src={templ.URL(v.assetURL("/ui/chat-controls.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/attachments.js"))} defer></script>
 <script src={templ.URL(v.assetURL("/ui/cache.js"))} defer></script>
 <script src={templ.URL(v.assetURL("/ui/documents.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/shared-content.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/shared-actions.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/room-archive.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/timeline.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/reset-data.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/workspace.js"))} defer></script>
 if v.OfflineHistory {
 <script src={templ.URL(v.assetURL("/ui/offline-history.js"))} defer></script>
 }
-<script src={templ.URL(v.assetURL("/ui/live.js"))} defer></script><script src={templ.URL(v.assetURL("/ui/draft-link-preview.js"))} defer></script><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/draft-link-preview.css"))}/><script src={templ.URL(v.assetURL("/ui/scheduling.js"))} defer></script><link rel="stylesheet" href={templ.URL(v.assetURL("/ui/scheduling.css"))}/><script src={templ.URL(v.assetURL("/ui/read-state.js"))} defer></script>
-<script src={templ.URL(v.assetURL("/ui/emoji-picker.js"))} defer></script><script src={templ.URL(v.assetURL("/ui/emoji-completion.js"))} defer></script><script src={templ.URL(v.assetURL("/ui/mentions.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/live.js"))} defer></script>
+<script src={templ.URL(v.assetURL("/ui/composer.js"))} defer></script>
 <script src={templ.URL(v.assetURL("/ui/navigation.js"))}></script>
 if v.DevBuildID!="" {
 <script src="/ui/dev-reload.js" data-build-id={v.DevBuildID} defer></script>
@@ -230,21 +208,27 @@ if v.FormTarget=="send" && (v.Unavailable||v.NotFound) {
 @mobileNavigation(v)
 if !v.CompactSource {
 <div data-route-settings>
+<template data-route-slot="settings">
 @settings(v)
 if v.CanResetData {
 @destructiveActions(v)
 }
 @about(v)
+</template>
 </div>
 }
 			@accounts(v)
+if v.initialDrawer()!="" {
 @newConversationPicker(v)
+} else {
+<template data-route-slot="picker">@newConversationPicker(v)</template>
+}
 @deferredAvatarTemplate()
 if !v.CompactSource {
 <div data-route-viewers>
-@quickMessageSearch(v)
-@imageViewer(v)
-@documentViewer(v)
+<template data-route-slot="search">@quickMessageSearch(v)</template>
+<template data-route-slot="image">@imageViewer(v)</template>
+<template data-route-slot="document">@documentViewer(v)</template>
 </div>
 }
 @videoFallbackControls(v)

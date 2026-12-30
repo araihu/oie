@@ -570,5 +570,9 @@ func (s *Server) timelinePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// Keep responses that contain a request token out of compression.
+	if v.CSRF != "" && !bytes.Contains(output.Bytes(), []byte(v.CSRF)) {
+		output = encodeFragment(w, r, output)
+	}
 	_, _ = output.WriteTo(w)
 }

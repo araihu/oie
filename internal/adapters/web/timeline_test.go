@@ -1,8 +1,10 @@
 package web
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -216,6 +218,29 @@ func TestTimelineHTMLIsScopedBoundedAndDirectional(t *testing.T) {
 		ui.ServeHTTP(w, httptest.NewRequest("GET", "/ui/timeline?"+params.Encode(), nil))
 		return w
 	}
+	t.Run("gzip history", func(t *testing.T) {
+		q := timelineQueryClone(base)
+		q.Set("direction", "older")
+		q.Set("cursor", messages[150].Id)
+		r := httptest.NewRequest("GET", "/ui/timeline?"+q.Encode(), nil)
+		r.Header.Set("Accept-Encoding", "gzip")
+		w := httptest.NewRecorder()
+		ui.ServeHTTP(w, r)
+		if w.Code != 200 || w.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+			t.Fatalf("history status=%d encoding=%q cache=%q", w.Code, w.Header().Get("Content-Encoding"), w.Header().Get("Cache-Control"))
+		}
+		reader, err := gzip.NewReader(w.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(reader)
+		if closeErr := reader.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+		if err != nil || strings.Count(string(data), `data-message-source=`) != 50 {
+			t.Fatalf("invalid compressed history page: %v", err)
+		}
+	})
 	for _, direction := range []string{"older", "newer"} {
 		t.Run(direction, func(t *testing.T) {
 			q := timelineQueryClone(base)

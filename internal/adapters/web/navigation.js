@@ -420,7 +420,7 @@
   if(!history){const url=new URL(location.href);url.searchParams.set('theme',mode);url.searchParams.set('open','settings');addressSearch(url,true);}
   else currentURL=location.href;
   const open=new URL(location.href).searchParams.get('open')==='settings';
-  window.dispatchEvent(new CustomEvent(open?'drawer:open':'drawer:close',{detail:{id:'settings'}}));
+  document.dispatchEvent(new CustomEvent(open?'drawer:open':'drawer:close',{bubbles:true,detail:{id:'settings'}}));
   if(open)document.querySelector('#appearance-settings input:checked')?.focus({preventScroll:true});
  }
  function accountReady(root, previousURL) {
@@ -524,7 +524,7 @@
    if(menu.getClientRects().length){requestAnimationFrame(afterClose);return;}
    trigger.focus({preventScroll:true});
    if(action.hasAttribute('data-navigation-settings')){
-    window.dispatchEvent(new CustomEvent('drawer:open',{detail:{id:'settings'}}));
+    document.dispatchEvent(new CustomEvent('drawer:open',{bubbles:true,detail:{id:'settings'}}));
    }else{
     go(action.href,{workspace:'account-workspace'});
    }
@@ -588,9 +588,20 @@
  }
  window.addEventListener('drawer:open',event=>{
   if(event.detail?.id==='details')mountDetails();
+  if(['settings','about','destructive-actions','diagnostics','access-keys'].includes(event.detail?.id)){
+   const pending=runtime.region('settings')!==document;
+   runtime.mountRegion('settings');
+   // Direct window dispatch has no later bubble phase. Deliver the first
+   // event to the newly installed drawer listeners, once.
+   if(pending&&event.target===window){
+    event.stopImmediatePropagation();
+    document.dispatchEvent(new CustomEvent('drawer:open',{bubbles:true,detail:event.detail}));
+   }
+  }
  },true);
  document.addEventListener('click',event=>{
   if(event.target.closest?.('[data-open-chat-omemo]'))mountDetails();
+  if(event.target.closest?.('[data-room-invitation],[data-new-conversation]'))runtime.mountRegion('picker');
  },true);
  function infoReady(starGeneration){
   const root=document.getElementById('chat-info-content');
@@ -962,7 +973,11 @@
     earlyRestoredTimeline=timelineTop===undefined?null:document.getElementById('message-timeline');
     if(earlyRestoredTimeline)earlyRestoredTimeline.scrollTop=timelineTop;
    }
-   if(pane)restoreInboxScroll();
+   // The desktop list survives the swap. Read its size with the next
+   // frame's other geometry, after all synchronous pane writes.
+   if(pane)requestAnimationFrame(()=>{
+    if(pane.isConnected)restoreInboxScroll();
+   });
    if(scheduleEditor)scheduleEditor.focus({preventScroll:true});
    requestAnimationFrame(()=>{if(!root.isConnected||root!==document.getElementById(root.id))return;if(saved&&replacesWorkspace(root.id))for(const [id,top]of Object.entries(saved)){if(id==='message-timeline'||id==='conversation-list'&&ctx?.oieInbox)continue;const node=document.getElementById(id);if(node)node.scrollTop=top}const info=document.getElementById('chat-info-content');if(info)document.dispatchEvent(new CustomEvent('oie:info-content',{detail:{root:info,generation:Number(document.body.dataset.starGeneration||0)}}));});
   }
@@ -980,7 +995,7 @@
   const leavingSettings = new URL(currentURL).searchParams.get('open') === 'settings' && !url.searchParams.has('open');
   if (history && (targetSettings || leavingSettings) && sameRoute(url, ['open', 'settingsTab'])) {
     currentURL = url.href;
-    window.dispatchEvent(new CustomEvent(targetSettings ? 'drawer:open' : 'drawer:close', {
+    document.dispatchEvent(new CustomEvent(targetSettings ? 'drawer:open' : 'drawer:close', {bubbles:true,
       detail: {id: 'settings', page: url.searchParams.get('settingsTab') || 'general', focus: true},
     }));
     return;
@@ -995,6 +1010,7 @@
   const requestURL=kind===inboxID?inboxURL(url):new URL(url);
   if(['chat-info-content','message-timeline'].includes(kind)&&!requestURL.searchParams.has('chat'))requestURL.searchParams.set('chat',document.body.dataset.conversationId);
   if(kind==='chat-info-content')mountDetails();
+  if(kind==='appearance-settings')runtime.mountRegion('settings');
   if(history)historyRequest=requestURL.href;
   return window.htmx.ajax('GET',requestURL.pathname+requestURL.search,{source:app(),target:document.getElementById(kind),swap:swapFor(kind),select:selectFor(kind),push:history||latest&&url.href===currentURL?'false':url.pathname+url.search,headers:{'X-Oie-Fragment':fragment(kind),...(noInboxReuse?{'X-Oie-Inbox-Cursor':''}:{}),...(history?{'HX-History-Restore-Request':'true'}:{})}});
  }
@@ -1035,9 +1051,10 @@
   addressSearch(url);
  });
  function addressSearch(url,push=false){remember();history[push?'pushState':'replaceState'](history.state,'',url.pathname+url.search+url.hash);currentURL=location.href;syncFilterLinks();}
+ document.addEventListener('oie:settings-mounted',()=>upgrade(document.querySelector('[data-route-settings]')));
  window.OieNavigation={go,pinConversation,addressSearch,showError};
  runtime.register('drawer-pickers',life=>{
-  const language=document.getElementById('settings-language');
+  const language=runtime.region('settings').getElementById('settings-language');
   life.on(language,'combobox:change',({detail})=>{
    if(detail.id!==language.id)return;
    const value=detail.values[0],current=document.documentElement.lang;

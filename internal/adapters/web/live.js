@@ -1008,14 +1008,19 @@ window.OieRuntime.register('live', (life, route) => {
       feedback(form, '');
     }
   });
-  for (const form of document.querySelectorAll('form[data-room-entry]')) {
-    const saved = pendingRoomEntry(form);
-    if (saved) {
-      restoreRoomEntry(form, saved);
-      const status = form.querySelector('[data-form-feedback]');
-      if (status) status.textContent = text('roomCommandUnknown');
+  // Restore after the account combobox has bound its initial value.
+  function restoreRoomEntries() {
+    for (const form of document.querySelectorAll('form[data-room-entry]')) {
+      const saved = pendingRoomEntry(form);
+      if (saved) {
+        restoreRoomEntry(form, saved);
+        const status = form.querySelector('[data-form-feedback]');
+        if (status) status.textContent = text('roomCommandUnknown');
+      }
     }
   }
+  restoreRoomEntries();
+  life.on(document, 'oie:picker-mounted', restoreRoomEntries);
   function syncRoomLeave(){
     const item=document.getElementById('chat-leave-room'),form=document.querySelector('[data-room-command]'),room=document.getElementById('room-session-status');
     if(item)item.disabled=stopped||!form||form.dataset.roomCommand!=='leave'||room?.dataset.roomActive!=='true'||form.dataset.busy==='true'||!!(roomOperation&&roomOperation.command!=='leave');
@@ -2032,7 +2037,7 @@ window.OieRuntime.register('live', (life, route) => {
       }
 
       if (accountsVersion !== regions.dataset.accountsVersion && !document.querySelector('#new-conversation-form')?.contains(document.activeElement)) {
-        mutateDOM(document.querySelector('#newchat-account-select'), page.querySelector('#live-newchat-account')?.innerHTML || '');
+        mutateDOM(window.OieRuntime.region('picker').querySelector('#newchat-account-select'), page.querySelector('#live-newchat-account')?.innerHTML || '');
         accountsVersion = regions.dataset.accountsVersion;
       }
       const nextMenu = page.querySelector('#live-account-menu .oie-account-menu');
