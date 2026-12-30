@@ -207,6 +207,11 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   assert.equal(new URL(page.url()).searchParams.get('searchQuery'),'unfinished filter');assert.equal(new URL(page.url()).searchParams.get('q'),originalTitleParameter);assert.equal(await page.locator('#conversation-search').inputValue(),'unfinished filter');assert(await page.locator('#conversation-search').evaluate(node=>document.activeElement===node));assert(await page.locator('#conversation-list-default').isHidden());assert(await page.locator('#conversation-list a[data-conversation-id="'+b.id+'"]').isHidden());assert.equal(await page.locator('[data-message-search-conversation]').count(),0);assert.equal(await page.locator('[data-message-search-hit]').count(),0);assert.equal(await page.locator('#message-composer').inputValue(),'Draft A');assert.equal(await page.evaluate(()=>window.OieRuntime.generation),searchGeneration);assert(await page.evaluate(()=>window.savedList===document.getElementById('conversation-list')&&window.savedGlobalInput===document.getElementById('conversation-search')&&window.savedNavigationRows.every((node,index)=>node.isConnected&&node===document.querySelectorAll('#conversation-list a[data-conversation-id]')[index])));
   await page.locator('[data-message-search-close]').click();await page.locator('#conversation-list-default').waitFor({state:'visible'});assert.equal(await page.locator('#conversation-search').inputValue(),originalQuery);assert.equal(await page.locator('#conversation-list').evaluate(node=>node.scrollTop),searchTop);assert(await page.locator('#conversation-search').evaluate(node=>document.activeElement===node));assert.equal(new URL(page.url()).searchParams.get('searchMode'),null);
   await page.evaluate(()=>{
+   window.settingsWrites=[];
+   window.settingsObserver=new MutationObserver(records=>window.settingsWrites.push(...records.map(r=>r.target.dataset.settingsPage)));
+   for(const section of document.querySelectorAll('[data-settings-page]')){
+    window.settingsObserver.observe(section,{attributes:true,attributeFilter:['hidden']});
+   }
    window.selectionWrites=[];
    window.selectionObserver=new MutationObserver(records=>{
     for(const record of records)window.selectionWrites.push(record.target.dataset.conversationId);
@@ -214,6 +219,8 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
    window.selectionObserver.observe(document.getElementById('conversation-list'),{subtree:true,attributes:true,attributeFilter:['aria-current']});
   });
   await click(b);
+  assert.deepEqual(await page.evaluate(()=>{window.settingsObserver.disconnect();return window.settingsWrites;}),[],
+   'switching chats leaves the closed settings pages untouched');
   const selectionWrites=await page.evaluate(()=>{window.selectionObserver.disconnect();return window.selectionWrites;});
   assert.deepEqual(selectionWrites.sort(),[a.id,b.id].sort(),'switch only changes the previous and current inbox links');
   assert.equal(await page.locator('#conversation-search').inputValue(),originalQuery);assert.equal(await page.locator('#message-composer').inputValue(),'');await page.locator('#message-composer').fill('Draft B');await openConversationDetails(page);await page.getByRole('dialog',{name:'Conversation details',exact:true}).waitFor({state:'visible'});assert((await page.locator('.oie-details-identity').textContent()).includes(b.title));await page.keyboard.press('Escape');await page.getByRole('dialog',{name:'Conversation details',exact:true}).waitFor({state:'hidden'});await click(a);await until(async()=>await page.locator('#message-composer').inputValue()==='Draft A','A draft');

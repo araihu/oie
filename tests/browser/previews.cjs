@@ -121,9 +121,17 @@ function thumbnail(color,width=8,height=8){
   for(let i=0;i<3;i++){
    await automaticPage.locator(`[data-message-id="${messages[22].id}"] [data-message-menu-trigger]`).click();
    await automaticPage.locator(`#forward-message-${messages[22].id}`).click();
+   // The previous preview stays in the closed dialog until the next open runs.
+   // Wait for the new form to own focus before inspecting its image.
+   await forwardDialog.locator('[data-forward-search]:focus').waitFor();
    const image=forwardDialog.locator(`[data-preview-id="${previews[3].id}"] img`);
    await until(async()=>await image.count()===1&&await image.evaluate(node=>node.naturalWidth>0),'forwarded image preview');
+   await forwardDialog.evaluate(dialog=>{
+    delete dialog.dataset.testClosed;
+    dialog.addEventListener('close',()=>{dialog.dataset.testClosed='true'},{once:true});
+   });
    await automaticPage.keyboard.press('Escape');
+   await automaticPage.locator('#forward-message-dialog[data-test-closed=true]').waitFor({state:'attached'});
    await forwardDialog.waitFor({state:'hidden'});
   }
   assert.deepEqual(await automaticPage.evaluate(()=>window.forwardPreviewObserverRoots),['forward-message-dialog'],'reopening an image creates one stable forwarding observer root');

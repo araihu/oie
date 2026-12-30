@@ -630,10 +630,11 @@ window.OieRuntime.register('global-read-receipts', life => {
   const error = section.querySelector('[data-read-receipts-load-error]');
   const refresh = () => section.dispatchEvent(new Event('oie:refresh-read-receipts'));
   const isRefresh = ctx => ctx?.target?.id === 'engine-read-receipts' && ctx.request.method.toUpperCase() === 'GET';
-  let visible = Boolean(section.getClientRects().length);
+  const isVisible = () => !page.hidden && !dialog.hidden && dialog.style.display !== 'none' && Boolean(section.getClientRects().length);
+  let visible = isVisible();
   let attempted = false;
   const observer = new MutationObserver(() => {
-    const showing = Boolean(section.getClientRects().length);
+    const showing = isVisible();
     if (showing && !visible && attempted) refresh();
     visible = showing;
   });
@@ -766,8 +767,12 @@ window.OieRuntime.register('drawer-back', life => {
     if (body?.id === event.detail?.id + '-body') watch(null);
   });
   life.on(document, 'oie:route-ready', () => {
-    const visible = [...document.querySelectorAll('[data-drawer-leading]')].find(node => node.closest('.oie-drawer').getClientRects().length);
-    if (visible) watch(visible.closest('.oie-drawer').querySelector(':scope > [id$="-body"]'));
+    for (const node of document.querySelectorAll('[data-drawer-leading]')) {
+      const drawer = node.closest('.oie-drawer');
+      if (drawer.hidden || drawer.style.display === 'none' || !drawer.getClientRects().length) continue;
+      watch(drawer.querySelector(':scope > [id$="-body"]'));
+      break;
+    }
   });
   life.cleanup(() => observer.disconnect());
 
@@ -843,7 +848,9 @@ window.OieRuntime.register('settings-pages', life => {
   life.on(window,'drawer:open',event => {
     if (event.detail?.id === 'settings') show(event.detail.page || new URL(location.href).searchParams.get('settingsTab') || 'general', Boolean(event.detail.focus));
   });
-  show(stack.dataset.startPage,false);
+  // A pane swap keeps the closed drawer mounted. Opening it calls show()
+  // with the requested page, so leave its scroll position alone until then.
+  if (stack.closest('[role=dialog]')?.style.display !== 'none') show(stack.dataset.startPage,false);
 });
 
 // A finite conversation override needs a deliberate day count before submission.

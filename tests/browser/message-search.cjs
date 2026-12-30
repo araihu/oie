@@ -470,6 +470,13 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
     await chatQuery.press('ArrowUp');await until(async()=>await selected()===orderedMatches.at(-2).id,'Up moves to a newer conversation match');
     await chatQuery.press('ArrowDown');await until(async()=>await selected()===orderedMatches.at(-1).id,'Down moves to an older conversation match');
     assert((await roomHighlights()).includes('Telescope'),'current literal matching text is highlighted');
+    const highlightColors=await page.evaluate(()=>{
+      const [range]=CSS.highlights.get('oie-room-search');
+      const background=node=>getComputedStyle(node,'::highlight(oie-room-search)').backgroundColor;
+      return [background(range.startContainer.parentElement),background(document.getElementById('conversation-list'))];
+    });
+    assert.notEqual(highlightColors[0],'rgba(0, 0, 0, 0)','the matched text has a visible highlight');
+    assert.equal(highlightColors[1],'rgba(0, 0, 0, 0)','the inbox is outside the highlight scope');
     assert.equal(await chatSearch.locator('details').evaluate(node=>node.open),false,'text alone leaves filters collapsed');
     await chatSearch.locator('summary').click();
     await chatQuery.fill('Pineapple');await chatSearch.locator('details #conversation-search-history').check();await until(async()=>await selected()===corpus[0].id&&await chatSearch.getAttribute('data-search-loaded')==='2','chat edit-history search');

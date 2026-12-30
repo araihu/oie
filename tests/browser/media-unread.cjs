@@ -215,6 +215,14 @@ async function test(base) {
         }
         await route.continue();
       });
+      // Finish the drawer entrance before measuring the effect of a pending save.
+      await days.waitFor();
+      await settings.evaluate(async section => {
+        const drawer = section.closest('.oie-drawer');
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        await Promise.all([document.fonts.ready, ...drawer.getAnimations().map(animation => animation.finished)]);
+      });
       await days.selectOption('7');
       await firstSave;
       await days.focus();

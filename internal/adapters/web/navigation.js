@@ -182,6 +182,12 @@
   },250);
  }
  function remember(){const state={};for(const id of scrollIDs){const node=document.getElementById(id);if(node){state[id]=node.scrollTop;if(id==='conversation-list'&&node.clientHeight>0)inboxScroll=node.scrollTop}}positions.set(currentURL,state);if(positions.size>100)positions.delete(positions.keys().next().value)}
+ // Read geometry only after the new pane and its Alpine controls are mounted.
+ // Reading scrollTop during routeState forces layout on a half-initialized pane.
+ function restoreInboxScroll(){
+  const list=document.getElementById('conversation-list');
+  if(list&&list.scrollTop!==inboxScroll&&list.clientHeight)list.scrollTop=inboxScroll;
+ }
  function routeState(pane){
   const root=app();if(!root)return;
   if(pane){
@@ -191,7 +197,6 @@
    root.querySelector('[data-open-chat]')?.setAttribute('data-open-chat',String(open));
    const list=document.getElementById('conversation-list');
    inbox.selectConversation(list,open?pane.dataset.conversationId:'');
-   if(list&&list.scrollTop!==inboxScroll&&list.clientHeight)list.scrollTop=inboxScroll;
   }
   for(const name of routeFields)document.body.dataset[name]=root.dataset[name]||'';
   document.body.dataset.starGeneration='0';document.documentElement.lang=root.dataset.routeLocale;document.documentElement.dataset.mode=root.dataset.routeTheme;document.documentElement.classList.toggle('dark',root.dataset.routeTheme==='dark'||root.dataset.routeTheme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.querySelector('meta[name="oie-csrf"]')?.setAttribute('content',root.dataset.csrf||'');
@@ -497,6 +502,7 @@
   routeState(pane);
   syncFilterLinks();
   runtime.start();
+  restoreInboxScroll();
   (row||document.getElementById('conversation-search'))?.focus({preventScroll:true});
   return true;
  }
@@ -933,6 +939,7 @@
     earlyRestoredTimeline=timelineTop===undefined?null:document.getElementById('message-timeline');
     if(earlyRestoredTimeline)earlyRestoredTimeline.scrollTop=timelineTop;
    }
+   if(pane)restoreInboxScroll();
    if(scheduleEditor)scheduleEditor.focus({preventScroll:true});
    requestAnimationFrame(()=>{if(!root.isConnected||root!==document.getElementById(root.id))return;if(saved&&replacesWorkspace(root.id))for(const [id,top]of Object.entries(saved)){if(id==='message-timeline'||id==='conversation-list'&&ctx?.oieInbox)continue;const node=document.getElementById(id);if(node)node.scrollTop=top}const info=document.getElementById('chat-info-content');if(info)document.dispatchEvent(new CustomEvent('oie:info-content',{detail:{root:info,generation:Number(document.body.dataset.starGeneration||0)}}));});
   }
