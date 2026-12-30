@@ -18,7 +18,14 @@ still be checked by the server when executed.
 | Go BFF and templ | Render the current view, minimal row metadata, local templates and authorized fragments | Render for the requested engine, account, conversation, locale and revision. Validate ownership before returning data. |
 | HTMX | Issue fragment reads, target a specific region, apply accepted responses and coordinate history | One request and swap at a time per logical target where appropriate. A new route invalidates old targets. |
 | Oiê runtime | Route generation, event cursor, scoped subscriptions, draft recovery, retries, timeline anchors and reconciliation | Keep existing engine, account and conversation boundaries. Dispose only the work whose owner is leaving. |
-| Alpine and Goshtoso | Open state, active trigger, focus return, selected tab, tooltip and popover interaction | Component or pane lifetime. Reset when its subject changes. Keep application preferences in their existing owner. |
+| Oiê components using Alpine | Open state, active trigger, focus return, selected tab, tooltip and popover interaction | Component or pane lifetime. Reset when its subject changes. Keep application preferences in their existing owner. |
+
+**Agreed scope.** Build the interactive components in Oiê's
+[web adapter](../internal/adapters/web/). Shared controls are shared within
+Oiê. Keep their templates, controllers and tests here, including the
+reaction shortcut, tooltip, action menu and deferred panels. Goshtoso
+supplies existing public primitives. Any future extraction would be a
+separate decision.
 
 Use [Alpine.data](https://alpinejs.dev/globals/alpine-data) for reusable local
 controllers. Register providers once before component initialization and

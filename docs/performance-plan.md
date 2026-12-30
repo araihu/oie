@@ -11,6 +11,11 @@ locally spends most of its time in the browser after the fragment arrives.
 Measure these paths separately. Keep the current UI, Go BFF, templ, HTMX,
 Alpine and Goshtoso while testing the first changes.
 
+**Agreed scope.** Keep all new interactive components in Oiê for this
+performance work. Their templates, behavior, state and tests live in this
+repository. Reuse existing public Goshtoso primitives where useful. No
+Goshtoso changes or releases are planned.
+
 See [HTMX, Alpine and client state](htmx-alpine-state.md) for ownership,
 interaction patterns and the rc.65 lifecycle probes behind steps 2–4.
 
@@ -97,8 +102,7 @@ Does a smaller first page save time after filling tall viewports?
 **Backlog.** Consider viewport virtualization beyond current bounded eviction,
 conversation prefetch, or a transport change only if the preceding measurements
 still show a material bottleneck. Keep live authorization, command keys and
-private fragments out of a speculative cache. Generic component gaps belong
-upstream in Goshtoso. Oiê owns chat identity, permissions and timeline policy.
+private fragments out of a speculative cache.
 
 ## How to decide whether a change helped
 
