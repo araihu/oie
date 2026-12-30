@@ -2,7 +2,11 @@
 
 The accepted behavior is automatic loading of older retained messages when scrolling up. Opening a source message loads a bounded context page with paging in both directions. Jump to latest remains available. Paging preserves the visible anchor and does not load the full retained archive into the document.
 
-The initial implementation uses pages of 50 messages and a maximum of 200 rendered message rows. It evicts distant rows from the opposite edge while retaining cursors to retrieve them again. Focused controls, open menus and active media need protection when selecting an eviction boundary. If the opposite boundary cannot be trimmed safely, loading pauses rather than growing the document without a bound. The SQLite history itself retains its existing explicit-deletion policy.
+Ordinary latest views with engine presentation support start with 20 messages.
+The existing edge observer loads older rows if the viewport needs them.
+Unread, cursor, focused-message and older-engine paths retain their respective
+windows. Cursor pages still use 50 messages with a maximum of 200 rendered
+message rows. It evicts distant rows from the opposite edge while retaining cursors to retrieve them again. Focused controls, open menus and active media need protection when selecting an eviction boundary. If the opposite boundary cannot be trimmed safely, loading pauses rather than growing the document without a bound. The SQLite history itself retains its existing explicit-deletion policy.
 
 ## Engine contract
 

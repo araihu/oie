@@ -116,6 +116,10 @@ func (v view) timelinePageHref(direction string) string {
 	return v.href("chat", v.ChatID, "account", selectedAccountID(v), "message", "", "timelineCursor", v.timelineEdge(direction), "timelineDirection", direction, "lang", v.Locale, "theme", v.Theme)
 }
 
+// Keep cursor pages and source/restore paths independent of the first
+// ordinary latest window. The timeline observes both edges and fills a
+// short viewport from the existing older cursor.
+const initialLatestSize = 20
 const timelinePageSize = 50
 const sourceContextPageSize = 16
 
@@ -159,6 +163,7 @@ func (v view) timelineUnread() int {
 // one engine round trip. Source jumps and first-unread navigation use their own windows.
 func (s *Server) loadLatestPane(ctx context.Context, v *view, editor engineapi.RequestEditorFn) bool {
 	params := timelineInitialParams(*v)
+	*params.Limit = initialLatestSize
 	include := true
 	params.IncludePresentation = &include
 	response, err := s.client.ListMessagesWithResponse(ctx, v.ChatID, params, editor)
@@ -166,7 +171,7 @@ func (s *Server) loadLatestPane(ctx context.Context, v *view, editor engineapi.R
 		return false
 	}
 	page := response.JSON200
-	if !validTimelinePage(*page, v.Selected.AccountId, v.ChatID, "older", nil, timelinePageSize) {
+	if !validTimelinePage(*page, v.Selected.AccountId, v.ChatID, "older", nil, initialLatestSize) {
 		v.Unavailable = true
 		return true
 	}
