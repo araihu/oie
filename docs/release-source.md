@@ -60,6 +60,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C oie build -mod=vendor -tags server \
   SQLite-vec, the musl revision pinned by modernc.org/libc, and the Debian
   source package for the OCI image's Mozilla CA bundle. The tagged Dockerfile
   records the builder image and the installed CA package version.
+  Starting with rc.65, the musl snapshot comes from the ifduyue/musl mirror
+  at the same Git revision. Its SHA-256 matches the original archive in rc.63.
 - The source verification fails when a pinned input or packaged archive
   changes. Update the affected source archives, input digests and notices
   together.

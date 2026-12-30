@@ -354,7 +354,7 @@
     },
     {
       "name": "musl-7ada6dd.tar.gz",
-      "url": "https://git.musl-libc.org/cgit/musl/snapshot/musl-7ada6dde6f9dc6a2836c3d92c2f762d35fd229e0.tar.gz",
+      "url": "https://codeload.github.com/ifduyue/musl/tar.gz/7ada6dde6f9dc6a2836c3d92c2f762d35fd229e0",
       "sha256": "b65b3c7ca604a839ecb5abcdb7454e2e7d11db2b8e08df668c7fee45e8e50fbf",
       "directory": "native-sources"
     },
