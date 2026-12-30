@@ -115,7 +115,7 @@ window.OieRuntime.register('live', (life, route) => {
   const readScheduledMessage = () => JSON.parse(document.getElementById('schedule-edit-data')?.textContent || 'null');
   let scheduledMessage = readScheduledMessage();
   const scheduleRetry = composer?.querySelector('[data-schedule-retry]');
-  const scheduleReviewChanged = document.querySelector('[data-schedule-dialog]')?.dataset.reviewChanged;
+  const scheduleReviewChanged = document.querySelector('[data-chat-slot="schedule"],[data-schedule-dialog]')?.dataset.reviewChanged;
   const ordinaryDraftKey = body.dataset.engineId && body.dataset.conversationId && body.dataset.accountId
     ? ['oie.draft.v1', body.dataset.engineId, body.dataset.accountId, body.dataset.conversationId].join(':') : '';
   const offlineEngine = body.dataset.engineId;
@@ -1069,8 +1069,13 @@ window.OieRuntime.register('live', (life, route) => {
     };
     life.raf(openAfterMenu);
   }
+  // The first open can mount a drawer during window capture. Bubble from
+  // the document so its new Alpine listeners receive the opening event.
+  function openDrawer(id) {
+    document.dispatchEvent(new CustomEvent('drawer:open', {bubbles:true, detail:{id}}));
+  }
   life.on(document, 'oie:conversation-drawer-open', ({target, detail: id}) => {
-    afterConversationMenu(target, () => window.dispatchEvent(new CustomEvent('drawer:open', {detail: {id}})));
+    afterConversationMenu(target, () => openDrawer(id));
   });
   let removalSnapshot;
   function rememberConversationForRemoval(conversation) {
@@ -1888,7 +1893,7 @@ window.OieRuntime.register('live', (life, route) => {
       }else if(!preferencesCurrent)refreshAgain=true;
       if (regions.dataset.conversationId === body.dataset.conversationId) {
         if (composer) {
-          const mediaChoice = composer.querySelector('[data-media-choice]');
+          const mediaChoice = composer.querySelector('[data-chat-slot="quality"],[data-media-choice]');
           if (mediaChoice) mediaChoice.dataset.uploadLimit = regions.dataset.uploadLimit || '';
           const allowed = regions.dataset.attachmentAllowed;
           if (allowed && allowed !== composer.dataset.attachmentAllowed) {
@@ -1987,11 +1992,15 @@ window.OieRuntime.register('live', (life, route) => {
       }
       const detailsRegion=page.querySelector('#live-conversation-details');
       if(detailsRegion?.dataset.detailsConversation===body.dataset.conversationId){
+        const deferred=document.querySelector('[data-chat-slot="details"]')?.content;
         const detailsScroll=document.getElementById('details-body')?.scrollTop;
         for(const section of ['identity','description','account','metadata']){
-          const existing=document.getElementById('conversation-details-'+section),fresh=detailsRegion.querySelector('#live-details-'+section);
+          const existing=(deferred||document).getElementById('conversation-details-'+section),fresh=detailsRegion.querySelector('#live-details-'+section);
           if(existing&&fresh&&existing.dataset.version!==fresh.dataset.version&&!existing.contains(document.activeElement)){
-            mutateDOM(existing,fresh.innerHTML);existing.dataset.version=fresh.dataset.version;
+            // Keep the unopened drawer current without starting Alpine in a template.
+            if(deferred)existing.innerHTML=fresh.innerHTML;
+            else mutateDOM(existing,fresh.innerHTML);
+            existing.dataset.version=fresh.dataset.version;
           }
         }
         if(detailsScroll!==undefined)document.getElementById('details-body').scrollTop=detailsScroll;
@@ -2682,7 +2691,7 @@ window.OieRuntime.register('live', (life, route) => {
   const open = new URLSearchParams(location.search).get('open') || body.dataset.openDrawer;
   if (open === 'sender' || open === 'accounts' || open === 'details' || open === 'settings') {
     const show = () => {
-      dispatchEvent(new CustomEvent('drawer:open',{detail:{id:open}}));
+      openDrawer(open);
       if (open === 'settings') {
         const query = new URLSearchParams(location.search);
         if (!query.has('settingsTab')) {

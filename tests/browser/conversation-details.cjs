@@ -60,7 +60,9 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
  try{
   await until(async()=>{try{return(await fetch(base)).ok}catch{return false}},'BFF startup');
   const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'en',timezoneId:'America/Sao_Paulo'});await context.route('**/*',route=>{if(new URL(route.request().url()).origin!==base){external.push(route.request().url());route.abort()}else route.continue()});const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-  const params=new URLSearchParams({chat:direct,account,q:'Keep 😀',filter:'unread',lang:'en',theme:'dark'});await page.goto(base+'/?'+params);const draft='Keep my conversation draft 😀';await page.locator('#message-composer').fill(draft);const trigger=page.locator('#chat-header .oie-chat-avatar-trigger');assert.equal(await trigger.getAttribute('aria-label'),'Conversation details');await trigger.click();await opened(page);
+  const params=new URLSearchParams({chat:direct,account,q:'Keep 😀',filter:'unread',lang:'en',theme:'dark'});await page.goto(base+'/?'+params);const draft='Keep my conversation draft 😀';await page.locator('#message-composer').fill(draft);const trigger=page.locator('#chat-header .oie-chat-avatar-trigger');assert.equal(await trigger.getAttribute('aria-label'),'Conversation details');assert.equal(await page.locator('#chat-info-content').count(),0);
+  await trigger.click();await opened(page);
+  assert.equal(await page.locator('#chat-info-content').count(),1);
   const connection=page.locator('[data-info-entry=connection]');
   const back=page.locator('[aria-labelledby=detailsTitle] [data-drawer-back]');
   const presence=page.locator('#conversation-details-identity [data-presence-state]');

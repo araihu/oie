@@ -6,8 +6,20 @@
  }
  window.OieRuntime.register('message-history', life => {
  'use strict';
- const root=document.getElementById('message-history-content');if(!root)return;
- const results=root.querySelector('[data-history-results]'),loading=root.querySelector('[data-history-loading]'),error=root.querySelector('[data-history-error]'),retry=root.querySelector('[data-history-retry]'),restart=root.querySelector('[data-history-restart]');
+ const slot=document.querySelector('[data-chat-slot="history"]');
+ if(!slot)return;
+ let root,results,loading,error,retry,restart;
+ function mount(){
+  if(root)return true;
+  root=window.OieRuntime.mountChatControl(slot)?.querySelector('#message-history-content');
+  if(!root)return false;
+  results=root.querySelector('[data-history-results]');
+  loading=root.querySelector('[data-history-loading]');
+  error=root.querySelector('[data-history-error]');
+  retry=root.querySelector('[data-history-retry]');
+  restart=root.querySelector('[data-history-restart]');
+  return true;
+ }
  let generation=0,request=null,scope=null,snapshot='',currentRevision='',canonical='',pages=[],position=-1,lastRequest=null,active=false,opener=null,openerKind='edited',observed=null,revealOnRefresh='';
  const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
  const digest=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
@@ -29,6 +41,7 @@
   return openerKind==='menu'?trigger:row.querySelector('[data-open-message-history]')||trigger;
  }
  function close(restore=true){
+  if(!root)return;
   const wasActive=active;active=false;cancel();results.replaceChildren();
   if(restore&&wasActive)life.timeout(()=>{if(!life.signal.aborted)currentOpener()?.focus({preventScroll:true})},0);
  }
@@ -108,7 +121,7 @@
  life.on(document,'click',event=>{
   const action=event.target.closest('[data-open-message-history],[id^="history-message-"]');
   if(action&&!event.defaultPrevented&&event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){
-   const url=scopedURL(action.href);if(!url)return;
+   const url=scopedURL(action.href);if(!url||!mount())return;
    event.preventDefault();event.stopPropagation();close(false);active=true;scope={url};snapshot='';currentRevision='';canonical='';pages=[];position=-1;revealOnRefresh='';observed=sourceVersion(url.searchParams.get('messageId'));
    const menuID=action.id?.startsWith('history-message-')?action.id.slice(16):'';openerKind=menuID?'menu':'edited';opener=menuID?document.getElementById('message-menu-'+menuID)?.querySelector('button')||action:action;opener?.focus({preventScroll:true});
    window.dispatchEvent(new CustomEvent('drawer:open',{detail:{id:'message-history'}}));load(url,[url.href],0);return;

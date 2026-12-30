@@ -13,22 +13,20 @@ import (
 )
 
 templ messageHistoryDrawer(v view) {
-	if v.Selected!=nil {
-		@workspaceDrawer(drawer.Config{ID: "message-history", Title: v.Text.EditHistory, PanelClass: "oie-message-history-drawer"}) {
-			<div id="message-history-content" class="oie-message-history-content" data-history-unavailable={ v.Text.EditHistoryUnavailable } data-history-changed={ v.Text.EditHistoryChanged }>
-				<div data-history-loading class="oie-history-feedback" role="status" hidden>@spinner.Spinner(spinner.Config{Size: spinner.SizeSM})<span>{ v.Text.EditHistoryLoading }</span></div>
-				<div data-history-error role="status" aria-live="polite" hidden></div>
-				<div class="oie-history-recovery">
-					@button.Button(button.WithType("button"), button.WithAppearance(button.AppearancePlain), button.WithAttrs(templ.Attributes{"data-history-retry": "", "hidden": true})) {
-						<span>{ v.Text.Retry }</span>
-					}
-					@button.Button(button.WithType("button"), button.WithAppearance(button.AppearancePlain), button.WithAttrs(templ.Attributes{"data-history-restart": "", "hidden": true})) {
-						<span>{ v.Text.Retry }</span>
-					}
-				</div>
-				<div data-history-results></div>
+	@workspaceDrawer(drawer.Config{ID: "message-history", Title: v.Text.EditHistory, PanelClass: "oie-message-history-drawer"}) {
+		<div id="message-history-content" class="oie-message-history-content" data-history-unavailable={ v.Text.EditHistoryUnavailable } data-history-changed={ v.Text.EditHistoryChanged }>
+			<div data-history-loading class="oie-history-feedback" role="status" hidden>@spinner.Spinner(spinner.Config{Size: spinner.SizeSM})<span>{ v.Text.EditHistoryLoading }</span></div>
+			<div data-history-error role="status" aria-live="polite" hidden></div>
+			<div class="oie-history-recovery">
+				@button.Button(button.WithType("button"), button.WithAppearance(button.AppearancePlain), button.WithAttrs(templ.Attributes{"data-history-retry": "", "hidden": true})) {
+					<span>{ v.Text.Retry }</span>
+				}
+				@button.Button(button.WithType("button"), button.WithAppearance(button.AppearancePlain), button.WithAttrs(templ.Attributes{"data-history-restart": "", "hidden": true})) {
+					<span>{ v.Text.Retry }</span>
+				}
 			</div>
-		}
+			<div data-history-results></div>
+		</div>
 	}
 }
 

@@ -84,6 +84,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   await until(()=>streams.size>0,'SSE ready');
   const unchanged=(await firstRefresh).status()===204;
   await page.waitForFunction(unchanged=>window.OieEvents?.connected&&(unchanged||window.historyInitialRefresh),unchanged);
+  assert.equal(await page.locator('#message-history-content').count(),0);
   const target=page.locator('[data-message-id="'+targetID(chats[0])+'"]'),edited=target.locator('[data-message-edited][data-open-message-history]'),slot=page.locator('#message-history-content'),drawer=page.getByRole('dialog',{name:'Message history',exact:true});
   assert.equal(await edited.locator('use').getAttribute('href'),'/assets/icons/heroicons.svg#hi-16-solid-pencil-square');
   await page.locator('#message-composer').fill('Keep this draft 😀');await edited.scrollIntoViewIfNeeded();await edited.focus();

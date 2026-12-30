@@ -64,12 +64,22 @@ if !v.Preview {
 if v.requestKind()=="" {
 @roomSessionDialog(v)
 @roomManagementDrawer(v)
+if v.Selected!=nil && v.InfoView=="" {
+<template data-chat-slot="details">@conversationDetails(v)</template>
+}else{
 @conversationDetails(v)
-if v.conversationSchedulesAvailable() {
-@conversationSchedulesDrawer(v)
 }
+if v.conversationSchedulesAvailable() {
+<template data-chat-slot="schedules">@conversationSchedulesDrawer(v)</template>
+}
+if v.Selected!=nil {
+if v.SenderInfo!=nil {
 @senderDrawer(v)
-@messageHistoryDrawer(v)
+}else{
+<template data-chat-slot="sender"></template>
+}
+<template data-chat-slot="history"></template>
+}
 }
 </div>
 }

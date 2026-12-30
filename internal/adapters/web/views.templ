@@ -382,6 +382,11 @@ if v.NativeMessageSearch {
 @conversationPane(v)
 <template data-conversation-loading-template>@conversationSkeleton(v)</template>
 @pendingSendTemplate(v)
+<template data-chat-control="history">@messageHistoryDrawer(v)</template>
+<template data-chat-control="sender">@senderDrawer(view{Text:v.Text})</template>
+<template data-chat-control="schedule">@scheduleDialog(v)</template>
+<template data-chat-control="quality">@mediaQualityDialog(v)</template>
+<template data-chat-control="video">@draftVideoDialog(v)</template>
 	</div>
 }
 }
@@ -646,7 +651,7 @@ if v.scheduleAllowed() {
 </div>
 </form>
 if v.conversationSchedulesAvailable() {
-@scheduleDialog(v)
+<template data-chat-slot="schedule" data-review-changed={v.Text.ScheduleReviewChanged}></template>
 }
 }
 templ composerSendButton(v view,live bool) {
