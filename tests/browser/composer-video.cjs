@@ -1232,7 +1232,11 @@ async function launch() {
         await audio.locator('[data-record-audio-wave] canvas').first().waitFor();
         await waitForRecordingTime(page, 1);
         await stop.click();
+        // Send is enabled during staging. Wait for the upload itself before
+        // checking the exact number and identity of recorded files.
+        const stagedRecording = page.waitForResponse(response => new URL(response.url()).pathname === '/ui/scheduling/stage');
         await keepRecordedFile(page);
+        assert((await stagedRecording).ok());
         await position.waitFor();
         await page.waitForFunction(() => !document.querySelector('#composer-send').disabled);
         assert.equal(posts.length,before + 3);
