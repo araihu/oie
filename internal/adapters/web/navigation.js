@@ -575,6 +575,23 @@
   event.preventDefault();event.stopImmediatePropagation();
   cancelConversationLoading();
  },true);
+ // Capture the first open before Goshtoso handles it. A direct jump to
+ // a subpage also needs the HTMX target before the request begins.
+ function mountDetails(){
+  const slot=document.querySelector('#conversation-pane [data-chat-slot="details"]');
+  if(!slot)return;
+  const control=runtime.mountChatControl(slot);
+  if(!control)return;
+  const root=control.querySelector('#chat-info-content');
+  upgrade(root);
+  document.dispatchEvent(new CustomEvent('oie:info-content',{detail:{root,generation:Number(document.body.dataset.starGeneration||0)}}));
+ }
+ window.addEventListener('drawer:open',event=>{
+  if(event.detail?.id==='details')mountDetails();
+ },true);
+ document.addEventListener('click',event=>{
+  if(event.target.closest?.('[data-open-chat-omemo]'))mountDetails();
+ },true);
  function infoReady(starGeneration){
   const root=document.getElementById('chat-info-content');
   if(!root)return;
@@ -977,6 +994,7 @@
    (listChanged&&inboxRoute(url)?inboxID:conversationRoute(url)?'conversation-pane':sectionChanged?routeID:'oie-app');
   const requestURL=kind===inboxID?inboxURL(url):new URL(url);
   if(['chat-info-content','message-timeline'].includes(kind)&&!requestURL.searchParams.has('chat'))requestURL.searchParams.set('chat',document.body.dataset.conversationId);
+  if(kind==='chat-info-content')mountDetails();
   if(history)historyRequest=requestURL.href;
   return window.htmx.ajax('GET',requestURL.pathname+requestURL.search,{source:app(),target:document.getElementById(kind),swap:swapFor(kind),select:selectFor(kind),push:history||latest&&url.href===currentURL?'false':url.pathname+url.search,headers:{'X-Oie-Fragment':fragment(kind),...(noInboxReuse?{'X-Oie-Inbox-Cursor':''}:{}),...(history?{'HX-History-Restore-Request':'true'}:{})}});
  }

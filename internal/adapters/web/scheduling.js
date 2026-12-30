@@ -121,10 +121,17 @@ window.OieRuntime.register('scheduling', life => {
       }
     });
   }
-  const drawer = document.querySelector('[data-conversation-schedules]');
+  const drawerSlot = document.querySelector('[data-chat-slot="schedules"]');
+  let drawer;
   const drawerID = 'conversation-schedules';
   let drawerEditRequest;
-  if (drawer) {
+  // Mount during capture so the drawer can receive the same open event.
+  if (drawerSlot) life.on(window, 'drawer:open', event => {
+    if (drawer || event.detail?.id !== drawerID) return;
+    drawer = window.OieRuntime.mountChatControl(drawerSlot)?.querySelector('[data-conversation-schedules]');
+    if (drawer) bindDrawer();
+  }, {capture:true});
+  function bindDrawer() {
     const conversationId = drawer.dataset.conversationSchedules;
     const engineId = document.body.dataset.engineId;
     const results = drawer.querySelector('[data-conversation-schedules-results]');
@@ -252,6 +259,10 @@ window.OieRuntime.register('scheduling', life => {
     }
     life.on(retry, 'click', () => loadConversationSchedules(failedCursor, retryRefresh));
     life.on(more, 'click', () => { if (nextCursor) loadConversationSchedules(nextCursor); });
+    life.on(drawer, 'click', event => {
+      const trigger = event.target.closest('[data-conversation-schedule-command]');
+      if (trigger) runScheduleAction(trigger.closest('[data-scheduled-row]'), trigger.dataset.conversationScheduleCommand, trigger);
+    });
     life.on(drawer, 'oie:schedule-refresh', () => {
       if (!open) return;
       stop();
@@ -289,20 +300,13 @@ window.OieRuntime.register('scheduling', life => {
       drawerEditRequest = null;
     }, {capture: true});
   }
-  const dialog = document.querySelector('[data-schedule-dialog]');
-  if (!dialog) return;
+  const scheduleSlot = document.querySelector('[data-chat-slot="schedule"]');
+  let dialog = document.querySelector('[data-schedule-dialog]');
+  if (!dialog && !scheduleSlot) return;
   const composer = document.querySelector('[data-schedule-composer]');
   const picker = composer?.querySelector('[data-attachment-picker]');
   const attachments = composer?.querySelector('[data-composer-attachments]');
-  const localTime = dialog.querySelector('#schedule-local-time');
-  const offsets = dialog.querySelector('[data-schedule-offset]');
-  const title = dialog.querySelector('h2');
-  const error = dialog.querySelector('[data-schedule-error]');
-  const previewText = dialog.querySelector('[data-schedule-preview-text]');
-  const previewTime = dialog.querySelector('[data-schedule-preview-time]');
-  const previewFiles = dialog.querySelector('[data-schedule-preview-files]');
-  const quote = dialog.querySelector('[data-schedule-quote]');
-  const submit = dialog.querySelector('[data-schedule-submit]');
+  let localTime, offsets, title, error, previewText, previewTime, previewFiles, quote, submit;
   let activeForm, reviewedComposition, reviewZone, agendaReturnFocus, files = [], locked = false;
   const data = document.body.dataset;
 
@@ -407,12 +411,12 @@ window.OieRuntime.register('scheduling', life => {
     const menuTrigger = menu.querySelector('[data-popover-trigger] button');
     const scheduleAction = menu.querySelector('#composer-schedule-new');
     const attachmentActions = menu.querySelectorAll('#composer-attach-image, #composer-attach-media, #composer-attach-file');
-    const mediaChoice = composer.querySelector('[data-media-choice]');
+    const qualitySlot = composer.querySelector('[data-chat-slot="quality"]');
+    let mediaChoice;
     const pending = new Map();
     const videos = new Map();
-    const playerDialog = attachments.querySelector('[data-draft-video-dialog]');
-    const player = playerDialog.querySelector('video');
-    const playbackError = playerDialog.querySelector('[data-draft-video-error]');
+    const videoSlot = attachments.querySelector('[data-chat-slot="video"]');
+    let playerDialog, player, playbackError;
     const videoPreviewBudget = 20 * 1024 * 1024;
     const submittedRecordingKey = 'submitted-recording:' + data.engineId + ':' + data.conversationId;
     const runtimeMemory = window.OieRuntime.memory;
@@ -433,7 +437,7 @@ window.OieRuntime.register('scheduling', life => {
     const recordRemove = recordPanel.querySelector('[data-record-audio-remove]');
     const recordPlay = recordPanel.querySelector('[data-record-audio-play]');
     const recordRetry = recordPanel.querySelector('[data-record-audio-retry]');
-    const qualityLabel = mediaChoice.closest('dialog').querySelector('h2').textContent;
+    const qualityLabel = qualitySlot.dataset.qualityLabel;
     const recordLabel = recordPanel.dataset.recordLabel;
     const stopLabel = recordPanel.dataset.stopLabel;
     const sendLabel = document.getElementById('oie-live-copy').dataset.send;
@@ -1072,6 +1076,16 @@ window.OieRuntime.register('scheduling', life => {
 
     async function playVideo(entry) {
       if (!entry || currentVideo) return;
+      if (!playerDialog) {
+        playerDialog = window.OieRuntime.mountChatControl(videoSlot);
+        if (!playerDialog) return;
+        player = playerDialog.querySelector('video');
+        playbackError = playerDialog.querySelector('[data-draft-video-error]');
+        life.on(playerDialog.querySelector('[data-draft-video-close]'), 'click', () => closeVideo());
+        life.on(playerDialog, 'cancel', event => { event.preventDefault(); closeVideo(); });
+        life.on(playerDialog, 'close', () => { if (!playerDialog.open) closeVideo(); });
+        life.on(player, 'error', () => { if (currentVideo) playbackError.hidden = false; });
+      }
       currentVideo = entry;
       playbackError.hidden = true;
       playerDialog.querySelector('[data-draft-video-title]').textContent = entry.name;
@@ -1087,10 +1101,6 @@ window.OieRuntime.register('scheduling', life => {
       }
     }
 
-    life.on(playerDialog.querySelector('[data-draft-video-close]'), 'click', () => closeVideo());
-    life.on(playerDialog, 'cancel', event => { event.preventDefault(); closeVideo(); });
-    life.on(playerDialog, 'close', () => { if (!playerDialog.open) closeVideo(); });
-    life.on(player, 'error', () => { if (currentVideo) playbackError.hidden = false; });
     life.on(window, 'pagehide', () => closeVideo(false));
 
     function settleRecordingUpload(file, metadata) {
@@ -1123,6 +1133,12 @@ window.OieRuntime.register('scheduling', life => {
         if (/[\x00-\x1f\x7f]/.test(file.fileName)) throw Error('invalid filename');
         if (file.prepareMedia) {
           const {chooseMedia} = await import('/ui/media-encoder/choice.mjs');
+          if (controller.signal.aborted || life.signal.aborted) return;
+          if (!mediaChoice) {
+            mediaChoice = window.OieRuntime.mountChatControl(qualitySlot)?.querySelector('[data-media-choice]');
+            if (!mediaChoice) throw Error('media dialog unavailable');
+            mediaChoice.dataset.uploadLimit = qualitySlot.dataset.uploadLimit;
+          }
           const prepared = await chooseMedia(mediaChoice, file.file, controller.signal, preferredQuality(), file.recordedAudio);
           if (!prepared) {
             if (file.recordedAudio && !controller.signal.aborted) file.qualityDeferred = true;
@@ -1397,6 +1413,11 @@ window.OieRuntime.register('scheduling', life => {
   }
 
   function open(form, initial, text, reply, links, reschedule) {
+    if (!dialog) {
+      dialog = window.OieRuntime.mountChatControl(scheduleSlot);
+      if (!dialog) return;
+      bindDialog();
+    }
     activeForm = form;
     reviewZone = window.OieTime.timeZone();
     title.textContent = submit.textContent = reschedule ? dialog.dataset.update : dialog.dataset.create;
@@ -1435,7 +1456,7 @@ window.OieRuntime.register('scheduling', life => {
     open(composer, original ? JSON.parse(original.textContent).scheduledAt : '', current.text, current.reply, current.files.map(file => fileLink(file, true)), editing);
   });
   function runScheduleAction(row, command, trigger) {
-    if (!row.isConnected || dialog.open) return;
+    if (!row.isConnected || dialog?.open) return;
     const drawerResults = row.closest('[data-conversation-schedules-results]');
     const results = drawerResults || row.closest('#scheduled-results');
     if (results?.getAttribute('aria-busy') === 'true' || (drawerResults || row).querySelector('form[data-busy="true"]') || drawerEditRequest) return;
@@ -1453,10 +1474,6 @@ window.OieRuntime.register('scheduling', life => {
     const links = Array.from(row.querySelectorAll('[data-message-attachments] a'), link => attachmentLink(link.href, link.download, link.querySelector('img')?.src));
     open(form, form.elements.namedItem('scheduledAt').value || scheduledAt, row.querySelector('[data-scheduled-text]')?.textContent || '', reply, links, true);
   }
-  life.on(drawer, 'click', event => {
-    const trigger = event.target.closest('[data-conversation-schedule-command]');
-    if (trigger) runScheduleAction(trigger.closest('[data-scheduled-row]'), trigger.dataset.conversationScheduleCommand, trigger);
-  });
   life.on(document, 'oie:schedule-action', ({target, detail: command}) => {
     const row = target.closest('[data-scheduled-row]');
     const trigger = row?.querySelector('[data-schedule-actions-trigger]');
@@ -1472,45 +1489,57 @@ window.OieRuntime.register('scheduling', life => {
       run();
     }
   });
-  life.on(dialog, 'keydown', event => {
-    if (event.key !== 'Escape' || !drawer?.contains(agendaReturnFocus)) return;
-    event.stopPropagation();
-  });
-  life.on(dialog, 'close', () => {
-    agendaReturnFocus?.focus({preventScroll: true});
-    agendaReturnFocus = null;
-  });
-  life.on(dialog.querySelector('[data-schedule-close]'), 'click', () => dialog.close());
-  life.on(localTime, 'input', () => { error.hidden = true; updateTime(); });
-  life.on(offsets, 'change', () => { error.hidden = true; updateTime(); });
-  life.on(dialog.querySelector('[data-schedule-confirm]'), 'submit', event => {
-    event.preventDefault();
-    if (!activeForm?.isConnected) {
-      dialog.close();
-      errorToast(dialog.dataset.unavailable);
-      return;
-    }
-    const instant = updateTime();
-    if (!instant) {
-      error.textContent = offsets.hidden ? dialog.dataset.timeInvalid : dialog.dataset.timeAmbiguous;
-      error.hidden = false;
-      return;
-    }
-    if (activeForm === composer) {
-      const current = snapshot();
-      if (current.blocked) return;
-      if (current.review !== reviewedComposition) {
+  if (dialog) bindDialog();
+  function bindDialog() {
+    localTime = dialog.querySelector('#schedule-local-time');
+    offsets = dialog.querySelector('[data-schedule-offset]');
+    title = dialog.querySelector('h2');
+    error = dialog.querySelector('[data-schedule-error]');
+    previewText = dialog.querySelector('[data-schedule-preview-text]');
+    previewTime = dialog.querySelector('[data-schedule-preview-time]');
+    previewFiles = dialog.querySelector('[data-schedule-preview-files]');
+    quote = dialog.querySelector('[data-schedule-quote]');
+    submit = dialog.querySelector('[data-schedule-submit]');
+    life.on(dialog, 'keydown', event => {
+      if (event.key !== 'Escape' || !drawer?.contains(agendaReturnFocus)) return;
+      event.stopPropagation();
+    });
+    life.on(dialog, 'close', () => {
+      agendaReturnFocus?.focus({preventScroll: true});
+      agendaReturnFocus = null;
+    });
+    life.on(dialog.querySelector('[data-schedule-close]'), 'click', () => dialog.close());
+    life.on(localTime, 'input', () => { error.hidden = true; updateTime(); });
+    life.on(offsets, 'change', () => { error.hidden = true; updateTime(); });
+    life.on(dialog.querySelector('[data-schedule-confirm]'), 'submit', event => {
+      event.preventDefault();
+      if (!activeForm?.isConnected) {
         dialog.close();
-        errorToast(dialog.dataset.reviewChanged);
+        errorToast(dialog.dataset.unavailable);
         return;
       }
-    }
-    const input = activeForm.elements.namedItem('scheduledAt');
-    input.value = new Date(instant).toISOString();
-    dialog.close();
-    activeForm.requestSubmit();
-    if (activeForm === composer) input.value = '';
-  });
+      const instant = updateTime();
+      if (!instant) {
+        error.textContent = offsets.hidden ? dialog.dataset.timeInvalid : dialog.dataset.timeAmbiguous;
+        error.hidden = false;
+        return;
+      }
+      if (activeForm === composer) {
+        const current = snapshot();
+        if (current.blocked) return;
+        if (current.review !== reviewedComposition) {
+          dialog.close();
+          errorToast(dialog.dataset.reviewChanged);
+          return;
+        }
+      }
+      const input = activeForm.elements.namedItem('scheduledAt');
+      input.value = new Date(instant).toISOString();
+      dialog.close();
+      activeForm.requestSubmit();
+      if (activeForm === composer) input.value = '';
+    });
+  }
   window.OieTime.localize(document);
   life.on(document, 'oie:time-zone', () => window.OieTime.localize(document));
 });

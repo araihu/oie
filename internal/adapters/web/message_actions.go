@@ -32,8 +32,11 @@ func offlineMenuSections(v view) []dropdown.Section {
 	}}}
 }
 
-func (v view) messageMenuURL(m messageView) string {
-	q := url.Values{"engineId": {v.EngineID}, "conversationId": {m.ConversationId}, "accountId": {m.AccountId}, "messageId": {m.Id}, "lang": {v.Locale}, "theme": {v.Theme}}
+func (v view) messageMenuURL() string {
+	if v.Selected == nil {
+		return ""
+	}
+	q := url.Values{"engineId": {v.EngineID}, "conversationId": {v.Selected.Id}, "accountId": {v.Selected.AccountId}, "lang": {v.Locale}, "theme": {v.Theme}}
 	return "/ui/message-menu?" + q.Encode()
 }
 

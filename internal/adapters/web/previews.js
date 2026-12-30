@@ -183,8 +183,10 @@ window.OieRuntime.register('previews', life => {
       const current=id&&document.querySelector(`[data-message-id="${CSS.escape(id)}"] [data-message-presentation]`);
       // No provider markup is inserted: this is our safely rendered BFF fragment.
       // Keep a focused source link intact until a later refresh after blur.
-      if(current&&fresh.dataset.presentationKnown==='true'&&current.dataset.presentationVersion!==fresh.dataset.presentationVersion&&!current.contains(document.activeElement)){
-        current.innerHTML=fresh.innerHTML;current.dataset.presentationVersion=fresh.dataset.presentationVersion;current.dataset.presentationKnown='true';
+      if(!current||fresh.dataset.presentationKnown!=='true'||current.contains(document.activeElement))continue;
+      const {presentationText}=window.OieRuntime;
+      if(current.tagName!==fresh.tagName||presentationText(current)!==presentationText(fresh)){
+        current.replaceWith(document.importNode(fresh,true));
       }
     }
     const timeline = document.getElementById('message-timeline');
@@ -217,7 +219,7 @@ window.OieRuntime.register('previews', life => {
         }
       }
     }
-    const openMenu=document.querySelector('[data-menu-url] [data-message-menu-trigger][aria-expanded="true"]')?.closest('[data-menu-url]');
+    const openMenu=document.querySelector('[data-message-menu-slot] [data-message-menu-trigger][aria-expanded="true"]')?.closest('[data-message-menu-slot]');
     if(openMenu && root.querySelector('#live-timeline [data-message-menu-slot="'+CSS.escape(openMenu.dataset.messageMenuSlot)+'"]')){
       openMenu.dispatchEvent(new CustomEvent('oie:message-menu-updated',{bubbles:true}));
     }

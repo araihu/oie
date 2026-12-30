@@ -1,14 +1,22 @@
 window.OieRuntime.register('sender-info', life => {
  'use strict';
- const slot=document.getElementById('sender-content');if(!slot)return;
+ const placeholder=document.querySelector('[data-chat-slot="sender"]');
+ let slot=document.getElementById('sender-content');
+ if(!slot&&!placeholder)return;
+ // A deep link may have failed to load its initial sender profile.
+ life.on(window,'drawer:open',event=>{
+  if(event.detail?.id==='sender')slot??=window.OieRuntime.mountChatControl(placeholder)?.querySelector('#sender-content');
+ },true);
  let generation=0,request=null;
- const close=()=>{generation++;request?.abort();slot.removeAttribute('aria-busy');};
+ const close=()=>{generation++;request?.abort();slot?.removeAttribute('aria-busy');};
  life.cleanup(close);
  life.on(window,'drawer:close',event=>{if(event.detail?.id==='sender')close()});
  life.on(window,'drawer:close-request',event=>{if(event.detail?.id==='sender'&&!event.defaultPrevented)close()});
  life.on(document,'click',async event=>{
   const trigger=event.target.closest('[data-open-sender]');
   if(!trigger||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  slot??=window.OieRuntime.mountChatControl(placeholder)?.querySelector('#sender-content');
+  if(!slot)return;
   event.preventDefault();event.stopPropagation();
   close();const epoch=generation;request=new AbortController();const controller=request;
   slot.textContent=slot.dataset.senderLoading;slot.setAttribute('aria-busy','true');

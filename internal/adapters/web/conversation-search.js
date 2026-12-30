@@ -113,12 +113,13 @@ window.OieRuntime.register('conversation-search',life=>{
   let source,display;
   try{
    source=JSON.parse(row.dataset.messageSource);
-   display=JSON.parse(presentation.dataset.presentationVersion);
+   display=window.OieRuntime.presentationText(presentation);
   }catch{return []}
   if(typeof source!=='string'||typeof display!=='string')return [];
   const authored=hit.remote?[]:authoredRanges(source,display,hit.ranges);
   const result=[];
-  for(const body of presentation.querySelectorAll('[data-rendered-message],[data-original-message]')){
+  const bodies=presentation.hasAttribute('data-rendered-message')?[presentation]:presentation.querySelectorAll('[data-rendered-message],[data-original-message]');
+  for(const body of bodies){
    if(!body.getClientRects().length||body.textContent.length>65536)continue;
    const {text,nodes}=visibleText(body);
    const ranges=hit.remote?literalRanges(nodes):projectedRanges(display,text,authored);

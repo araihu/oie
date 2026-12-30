@@ -167,3 +167,38 @@ func TestReactionActorSnapshotValidation(t *testing.T) {
 		t.Fatal("older engine snapshot lost compatibility")
 	}
 }
+
+func TestEmptyReactionTargetRequiresAnExplicitScopedSnapshot(t *testing.T) {
+	m := messageView{Message: engineapi.Message{Id: "message", AccountId: "account", ConversationId: "conversation"}}
+	v := view{Reactions: map[string]engineapi.MessageReactions{}}
+	if v.emptyReactionTarget(m) {
+		t.Fatal("missing read abbreviated as an empty snapshot")
+	}
+	reason := engineapi.MessageReactionsReasonTargetUnavailable
+	s := engineapi.MessageReactions{
+		MessageId: m.Id, AccountId: m.AccountId, ConversationId: m.ConversationId,
+		Actors: &[]engineapi.ReactionActor{}, Items: []engineapi.ReactionItem{},
+		OwnEmojis: []string{}, Reason: &reason, MaxEmojis: 8,
+	}
+	v.Reactions[m.Id] = s
+	if !v.emptyReactionTarget(m) {
+		t.Fatal("ordinary unavailable target was not abbreviated")
+	}
+	for _, change := range []func(*engineapi.MessageReactions){
+		func(s *engineapi.MessageReactions) { s.AccountId = "elsewhere" },
+		func(s *engineapi.MessageReactions) { s.ConversationId = "elsewhere" },
+		func(s *engineapi.MessageReactions) { s.MessageId = "elsewhere" },
+		func(s *engineapi.MessageReactions) { s.Actors = nil },
+		func(s *engineapi.MessageReactions) { s.Eligible = true },
+		func(s *engineapi.MessageReactions) { s.AllowedEmojis = &[]string{} },
+		func(s *engineapi.MessageReactions) { s.PendingCommand = &engineapi.MessageReactionCommand{} },
+		func(s *engineapi.MessageReactions) { s.Reason = nil },
+	} {
+		modified := s
+		change(&modified)
+		v.Reactions[m.Id] = modified
+		if v.emptyReactionTarget(m) {
+			t.Errorf("abbreviated unexpected state %+v", modified)
+		}
+	}
+}

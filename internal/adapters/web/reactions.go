@@ -164,6 +164,19 @@ func (s *Server) loadReactions(ctx context.Context, v *view) {
 		v.Reactions = found
 	}
 }
+
+// The row already owns the three scope IDs. Only abbreviate an explicit
+// empty, unavailable target. A missing read, restricted emoji set, hidden
+// roster or retained revision still needs the full snapshot.
+func (v view) emptyReactionTarget(m messageView) bool {
+	s, ok := v.Reactions[m.Id]
+	return ok && s.MessageId == m.Id && s.AccountId == m.AccountId && s.ConversationId == m.ConversationId &&
+		!s.Eligible && s.Reason != nil && *s.Reason == engineapi.MessageReactionsReasonTargetUnavailable &&
+		s.Actors != nil && *s.Actors != nil && len(*s.Actors) == 0 && s.AllowedEmojis == nil &&
+		s.Items != nil && len(s.Items) == 0 && s.OwnEmojis != nil && len(s.OwnEmojis) == 0 &&
+		s.RevisionId == nil && s.OwnRevisionId == nil && s.PendingCommand == nil
+}
+
 func (v view) reactionStateJSON(id string) string {
 	if state, ok := v.Reactions[id]; ok {
 		data, _ := json.Marshal(state)

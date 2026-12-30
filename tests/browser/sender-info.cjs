@@ -59,6 +59,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   const avatar=page.locator('[data-open-sender]:visible').last(),draft='Preserve my draft 😀';await page.locator('#message-composer').fill(draft);await avatar.scrollIntoViewIfNeeded();await avatar.focus();
   await page.evaluate(()=>{window.senderTimeline=document.querySelector('#message-timeline');window.senderRow=document.querySelector('[data-message-id]');window.senderScroll=senderTimeline.scrollTop;window.senderDocument=crypto.randomUUID()});
   const marker=await page.evaluate(()=>senderDocument),loads=documents,readStart=state.reads.length;
+  assert.equal(await page.locator('#sender-content').count(),0);
   await page.keyboard.press('Enter');const drawer=page.getByRole('dialog',{name:'User information',exact:true});await drawer.waitFor({state:'visible'});await page.locator('[data-sender-info]').waitFor();
   assert.equal(await page.locator('[data-sender-info] h2').textContent(),'bob@fixture');assert((await page.locator('[data-sender-info]').textContent()).includes('Saved room'));assert((await page.locator('[data-sender-info]').textContent()).includes('Fixture account'));
   assert.equal(await page.locator('[data-sender-info] [data-sender-address],[data-sender-info] [data-presence-state],[data-sender-info] img').count(),0);

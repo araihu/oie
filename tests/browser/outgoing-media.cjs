@@ -48,6 +48,8 @@ async function verifyMediaIntegrity(browser, href, state, wave) {
     const dialog = page.locator('#media-quality-dialog');
     const composer = page.locator('#message-composer');
     await composer.fill('Keep this caption');
+    assert.equal(await dialog.count(), 0);
+    assert.equal(await page.locator('[data-draft-video-dialog],[data-schedule-dialog]').count(), 0);
     let staged = 0;
     page.on('request', req => { if (new URL(req.url()).pathname === '/ui/scheduling/stage') staged++; });
     for (const c of cases) {

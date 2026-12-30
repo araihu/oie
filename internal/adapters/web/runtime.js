@@ -89,8 +89,31 @@
   copy.innerHTML=template.innerHTML.replaceAll('oie-message-placeholder',id);
   return copy.content;
  }
+ // A pane owns its slots. Reuse only the locale-specific markup from the
+ // workspace. A late async action must never mount into a different pane.
+ function mountChatControl(slot){
+  if(!slot?.isConnected)return;
+  const name=slot.dataset.chatSlot;
+  const source=slot.content.firstElementChild||document.querySelector('template[data-chat-control="'+name+'"]')?.content.firstElementChild;
+  if(!source)return;
+  const control=slot.content.firstElementChild||document.importNode(source,true);
+  const mount=()=>{
+   slot.replaceWith(control);
+   window.Alpine?.initTree(control);
+  };
+  if(window.Alpine?.mutateDom)window.Alpine.mutateDom(mount);else mount();
+  window.htmx?.process(control);
+  return control;
+ }
+ // A plain paragraph already holds the exact display text. Formatted
+ // projections still carry their independent, unrendered source.
+ function presentationText(node){
+  if(!node)return '';
+  if(node.matches('p[data-rendered-message][data-original-message]'))return node.textContent;
+  return JSON.parse(node.dataset.presentationVersion??'""');
+ }
  function queryRows(rows,selector){
   return rows ? rows.flatMap(row=>[...row.querySelectorAll(selector)]) : document.querySelectorAll(selector);
  }
- window.OieRuntime={memory,queryRows,messageControls,onIOSFileOpen,request,saveFile,register,start,stop,get generation(){return generation}};
+ window.OieRuntime={memory,queryRows,presentationText,messageControls,mountChatControl,onIOSFileOpen,request,saveFile,register,start,stop,get generation(){return generation}};
 })();
