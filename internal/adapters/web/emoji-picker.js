@@ -208,6 +208,7 @@ window.OieEmojiPicker=(()=>{
    node.dataset.emojiFamily=item.family.base.glyph;setButton(node.querySelector('[data-emoji-pick]'),item.display);
    const toggle=node.querySelector('[data-emoji-variants-trigger]'),label=toggle.dataset.emojiVariantsLabel.replace('{emoji}',item.family.base.name);
    toggle.setAttribute('aria-label',label);toggle.title=label;
+   toggle.setAttribute('aria-haspopup','dialog');toggle.setAttribute('aria-expanded','false');
   }else setButton(node,item.display);
   return node;
  }
@@ -277,9 +278,7 @@ window.OieEmojiPicker=(()=>{
    }
    let position=grid.firstElementChild;
    for(const {element}of nextSections.values()){
-    const mounted=element.parentElement===grid;
     if(element!==position)grid.insertBefore(element,position);
-    if(!mounted)window.Alpine?.initTree(element);
     position=element.nextElementSibling;
    }
   });
@@ -346,6 +345,15 @@ window.OieEmojiPicker=(()=>{
   if(toggle.getAttribute('aria-expanded')==='true')watchVariantGeometry(toggle);
   focusWhenOpen(toggle,variants.querySelector('[data-emoji-pick]'));
  }
+ // Only a variant trigger needs an Alpine popover. Initialize it before
+ // its own handlers run, including for assistive clicks without pointerdown.
+ function prepareVariants(event){
+  const trigger=event.target.closest('[data-emoji-variants-trigger]');
+  if(!trigger)return;
+  const popover=trigger.closest('[data-popover-root]');
+  if(popover)window.Alpine?.initTree(popover);
+ }
+ for(const name of ['focusin','click','keydown'])life.on(grid,name,prepareVariants,true);
  life.on(search,'input',render);life.on(search,'keydown',event=>{if(['Enter','ArrowDown'].includes(event.key)){event.preventDefault();grid.querySelector('[data-emoji-pick]:not(:disabled)')?.focus()}});
  life.on(scroll,'scroll',()=>{
   if(scrollFrame)return;

@@ -104,6 +104,15 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
   await page.goto(route());const input=page.locator('#message-composer'),trigger=page.locator('#oie-emoji-picker [data-emoji-trigger]'),search=page.locator('#emoji-search');
   await page.locator('body[data-oie-live-ready]').waitFor();
   assert.equal(await trigger.locator('use').getAttribute('href'),'/ui/icons/heroicons-extra.svg#heroicons-emoji-24-outline-face-smile');
+  await page.evaluate(()=>{
+   const init=window.Alpine.initTree;
+   window.initializedVariants=new Set();
+   window.Alpine.initTree=function(root,...args){
+    if(root.matches?.('.oie-emoji-variants'))window.initializedVariants.add(root);
+    for(const variant of root.querySelectorAll('.oie-emoji-variants'))window.initializedVariants.add(variant);
+    return init.call(this,root,...args);
+   };
+  });
   await assertComposerTriggerPosition(input);
   await input.fill('A😀B');await input.evaluate(node=>{node.focus();node.setSelectionRange(1,3);node.dispatchEvent(new Event('select'))});
   const originalKey=await page.locator('#send-message-form [name=operationKey]').inputValue(),originalURL=page.url();assert.equal(reads,0,'catalog should load lazily');
@@ -158,7 +167,10 @@ const id = n => '019a5df0-0000-7000-8000-' + String(n).padStart(12, '0');
   await picker.screenshot({path:path.join(browseArtifacts,'emoji-picker-scroll-desktop.png')});
   const scrolledFamily=picker.locator('#emoji-section-1 [data-emoji-family="👍"]');
   const scrolledVariants=scrolledFamily.locator('[data-emoji-variants-trigger]');
+  assert.equal(await page.evaluate(()=>window.initializedVariants.size),0,'browsing the catalog needs no variant popovers');
+  assert.equal(await scrolledVariants.getAttribute('aria-haspopup'),'dialog');
   await scrolledVariants.press('Enter');
+  assert.equal(await page.evaluate(()=>window.initializedVariants.size),1,'keyboard activation initializes only the chosen popover');
   const scrolledDialog=page.getByRole('dialog',{name:'Emoji variants',exact:true});
   await scrolledDialog.waitFor({state:'visible'});
   await until(()=>scrolledDialog.evaluate(dialog=>dialog.contains(document.activeElement)),'variant focus before scrolling');
