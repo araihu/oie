@@ -1342,6 +1342,9 @@ for _,item:=range v.MessageAudio[m.Id] {
 templ messageTextAndPreviews(v view,m messageView){
 {{ scope := invitationScope{m.AccountId,m.ConversationId,v.Locale} }}
 <div data-message-presentation data-presentation-known={strconv.FormatBool(m.PresentationKnown)} data-presentation-version={originalMessageJSON(m.presentationText())} data-search-source-digest={searchSourceDigest(m.OriginalText)}>
+if m.singleParagraph(ctx) {
+<div class="oie-plain-fallback" data-rendered-message data-original-message>{m.presentationText()}</div>
+}else{
 <div class="oie-rendered-message" data-rendered-message>
 if m.Formatted!=nil {
 @m.Formatted
@@ -1350,6 +1353,7 @@ if m.Formatted!=nil {
 }
 </div>
 <div class="oie-original-message" data-original-message>@plainRoomLinks(m.presentationText(),scope)</div>
+}
 if !v.Preview {
 	for _, address := range m.RoomInvitations {
 		@roomInvitationCard(v, scope, address)
@@ -1383,8 +1387,13 @@ data-react-allowed={strconv.FormatBool(v.reactionAllowed(id))} data-star-known={
 
 templ starData(v view){
 <div id="oie-star-data" hidden data-known={strconv.FormatBool(v.StarsKnown)}>
+if ids:=v.unstarredIDs(); ids!="" {
+<span data-unstarred-ids={ids}></span>
+}
 for _,star:=range v.Stars {
+if star.Starred || star.RevisionId!=nil {
 <div data-star-state data-star-source={star.MessageId} data-starred={strconv.FormatBool(star.Starred)} data-revision={starRevision(star)}></div>
+}
 }
 </div>
 }

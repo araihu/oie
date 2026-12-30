@@ -127,3 +127,24 @@ func TestImagePresentationOnlySuppressesRepresentedStandaloneLines(t *testing.T)
 		t.Fatal("article link text suppressed")
 	}
 }
+
+func TestSingleParagraphUsesActualRenderedContent(t *testing.T) {
+	for _, tc := range []struct {
+		text   string
+		single bool
+	}{
+		{"Hello, world! 👋", true},
+		{"Oi, tudo bem?", true},
+		{"**bold**", false},
+		{"  indented", false},
+		{"two  spaces", false},
+		{"two\nlines", false},
+		{"> reply", false},
+		{"[label](https://example.test)", false},
+	} {
+		m := messageView{Presentation: tc.text, PresentationKnown: true, Formatted: formattedMessage(t.Context(), tc.text)}
+		if got := m.singleParagraph(t.Context()); got != tc.single {
+			t.Errorf("%q singleParagraph=%v", tc.text, got)
+		}
+	}
+}

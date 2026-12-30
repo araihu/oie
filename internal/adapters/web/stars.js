@@ -90,6 +90,8 @@ window.OieRuntime.register('stars', life => {
     if(data.dataset.known!=='true'){
       for(const id of scopedIds||states.keys())apply(id,{...states.get(id),known:false});
     }else{
+      const ids=data.querySelector('[data-unstarred-ids]')?.dataset.unstarredIds;
+      if(ids)for(const id of ids.split(' '))apply(id,{known:true,starred:false,revision:null});
       for(const row of data.querySelectorAll('[data-star-state]'))apply(row.dataset.starSource,{known:true,starred:row.dataset.starred==='true',revision:row.dataset.revision||null});
     }
     return changed;

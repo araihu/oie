@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/araihu/oie/internal/adapters/httpapi/engineapi"
 )
@@ -50,6 +51,19 @@ func (v view) starLabel(id string) string {
 	}
 	return v.Text.StarMessage
 }
+
+// Omit only the repeated default fields. Keep an explicit ID for each
+// authoritative negative result, including aliases outside the visible page.
+func (v view) unstarredIDs() string {
+	var ids []string
+	for _, star := range v.Stars {
+		if !star.Starred && star.RevisionId == nil {
+			ids = append(ids, star.MessageId)
+		}
+	}
+	return strings.Join(ids, " ")
+}
+
 func starRevision(star engineapi.MessageStar) string {
 	if star.RevisionId != nil {
 		return *star.RevisionId
