@@ -133,5 +133,5 @@
     updateToggle();
     updateRange();
     root.setAttribute("data-sidebar-ready", "");
-  });
+  }, {shell:true});
 })();

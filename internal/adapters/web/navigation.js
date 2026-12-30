@@ -770,7 +770,7 @@
   if(replacesWorkspace(ctx.oieKind)||ctx.oieKind==='conversation-pane'){
    if(!booted)startupSwaps.add(ctx);
    if(ctx.oieKind!=='oie-app')closeOverlays();
-   runtime.stop();
+   runtime.stop(ctx.oieKind);
    if(ctx.oieKind===routeID)keepSourceRegions(ctx);
   }else infoRequestGeneration=ctx.oieStarGeneration;
  });
