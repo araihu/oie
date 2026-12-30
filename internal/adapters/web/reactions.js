@@ -104,9 +104,77 @@ for(const item of s.items){if(selected&&selected!==item.emoji)continue;const row
   }
   return fragment;
  }
+ // A live snapshot can change eligibility without replacing the row.
+ function syncShortcut(region,id,eligible){
+  const bubble=region.closest('[data-message-bubble]');
+  if(!bubble)return;
+  let slot=bubble.querySelector('[data-reaction-shortcut-slot]');
+  if(!eligible){
+   if(slot?.contains(document.activeElement))bubble.querySelector('[data-message-menu-trigger]')?.focus({preventScroll:true});
+   slot?.remove();
+   return;
+  }
+  if(!slot){
+   const menu=bubble.querySelector('[data-message-menu-slot]');
+   const controls=menu&&window.OieRuntime.messageControls('reaction-shortcut',id);
+   if(!controls)return;
+   slot=controls.firstElementChild;
+   menu.before(controls);
+  }
+  const button=slot.querySelector('button');
+  if(busy.has(id))button.setAttribute('aria-busy','true');
+  else button.removeAttribute('aria-busy');
+ }
+
+ const tip=document.getElementById('oie-reaction-tip');
+ let tipSource,tipTimer;
+ function hideTip(){
+  clearTimeout(tipTimer);
+  if(!tipSource)return;
+  tipSource.removeAttribute('aria-describedby');
+  tipSource=null;
+  if(tip.matches(':popover-open'))tip.hidePopover();
+  tip.hidden=true;
+ }
+ function showTip(event){
+  const source=event.target.closest?.('.oie-reaction-shortcut');
+  if(!tip||!source||source===tipSource||event.pointerType==='touch'||!quick.hidden)return;
+  hideTip();
+  tipSource=source;
+  tipTimer=setTimeout(()=>{
+   if(!source.isConnected||!source.getClientRects().length)return hideTip();
+   const box=source.getBoundingClientRect();
+   tip.hidden=false;
+   tip.showPopover?.();
+   const width=tip.offsetWidth,height=tip.offsetHeight;
+   tip.style.left=Math.max(8,Math.min(innerWidth-width-8,box.left+(box.width-width)/2))+'px';
+   tip.style.top=(box.top>height+12?box.top-height-8:box.bottom+8)+'px';
+   source.setAttribute('aria-describedby',tip.id);
+  },event.type==='focusin'?0:300);
+ }
+ function leaveTip(event){
+  if(!tipSource||(!tipSource.contains(event.target)&&!tip.contains(event.target)))return;
+  if(tipSource.contains(event.relatedTarget)||tip.contains(event.relatedTarget))return;
+  clearTimeout(tipTimer);
+  tipTimer=setTimeout(()=>{if(!tip.matches(':hover')&&!tipSource?.matches(':hover,:focus-visible'))hideTip()},100);
+ }
+ life.on(document,'pointerover',showTip);
+ life.on(document,'focusin',showTip);
+ life.on(document,'pointerout',leaveTip);
+ life.on(document,'focusout',leaveTip);
+ life.on(document,'keydown',e=>{if(e.key==='Escape')hideTip()});
+ life.on(document,'click',hideTip,true);
+ life.on(document,'scroll',hideTip,{capture:true,passive:true});
+ life.on(window,'resize',hideTip);
+ life.cleanup(hideTip);
  function render(rows){
   for(const region of window.OieRuntime.queryRows(rows,'[data-reaction-source]')){
-   const id=region.dataset.reactionSource,s=snapshots.get(id);if(!s)continue;restore(id);const pending=journals.get(id),selected=s.items.some(item=>item.emoji===filters.get(id))?filters.get(id):'',active=region.contains(document.activeElement)?document.activeElement:null;
+   const id=region.dataset.reactionSource,s=snapshots.get(id);
+   if(s)restore(id);
+   const pending=journals.get(id);
+   syncShortcut(region,id,s?.eligible||pending);
+   if(!s)continue;
+   const selected=s.items.some(item=>item.emoji===filters.get(id))?filters.get(id):'',active=region.contains(document.activeElement)?document.activeElement:null;
    const activeEmoji=active?.dataset.reactionEmoji,activeFilter=active?.dataset.reactionFilter;
    const signature=JSON.stringify([s.items,s.actors,s.eligible,pending?.operationKey,pending?.command?.state,pending?.missingReceipt,busy.has(id),selected]);if(region.dataset.reactionRendered===signature)continue;
    if(!region.querySelector('[data-reaction-summary]')){
@@ -150,7 +218,7 @@ for(const item of s.items){if(selected&&selected!==item.emoji)continue;const row
     (replacement||(summary.disabled?region.closest('[data-message-bubble]')?.querySelector('[data-message-menu-trigger]'):summary))?.focus({preventScroll:true});
    }
   }
-  for(const button of document.querySelectorAll('[data-reaction-open]')){const s=snapshots.get(button.dataset.reactionOpen),pending=journals.get(button.dataset.reactionOpen),slot=button.closest('[data-reaction-shortcut-slot]');if(slot)slot.hidden=!s||(!s.eligible&&!pending);if(slot)button.setAttribute('aria-busy',String(busy.has(button.dataset.reactionOpen)))}
+  if(tipSource&&!tipSource.isConnected)hideTip();
   for(const button of document.querySelectorAll('[id^="react-message-"]')){const id=button.id.slice(14),s=snapshots.get(id),pending=journals.get(id);
    const menu=button.closest('[data-menu-extra]')?.querySelector('[data-menu-state]')?.dataset;
    const menuCurrent=menu?.menuState===id&&Number(menu.startedAt)>=Math.max(snapshotTimes.get(id)||0,room?latestRoomRefresh:0);

@@ -176,7 +176,30 @@ window.OieEmojiPicker=(()=>{
   if(missing.length)measureGlyphBatch(missing,layout);
   for(const button of unaligned)button.replaceChildren(createGlyph(button.dataset.reactionQuickEmoji,layout));
  }
+ // The catalog is shared by the route. Each open picker has its own
+ // selection, focus, listeners and search state until its owner leaves.
  function mount(root,life,options){
+  const slot=root.querySelector('[data-emoji-slot]');
+  let selector;
+  function prepare(){
+   if(selector)return;
+   const content=window.OieRuntime.messageControls('emoji-selector',slot.dataset.emojiSlot);
+   if(!content)return;
+   content.querySelector('[data-emoji-grid]').setAttribute('aria-label',slot.dataset.gridLabel);
+   slot.replaceChildren(content);
+   life.cleanup(()=>slot.replaceChildren());
+   selector=bindSelector(root,life,options);
+  }
+  // The popover may paint before its expanded attribute changes. Prepare
+  // the controls on activation, then load the catalog on confirmed open.
+  life.on(root.querySelector('[data-emoji-trigger],[data-reaction-more]'),'click',prepare,true);
+  return {
+   open(resetSearch){prepare();selector?.open(resetSearch)},
+   close(){selector?.close()},
+   focusSearch(trigger){selector?.focusSearch(trigger)},
+  };
+ }
+ function bindSelector(root,life,options){
  'use strict';
  options=options||{};
  const content=root.querySelector('[data-emoji-content]');if(!content)return null;

@@ -638,10 +638,17 @@ async function run() {
     await (await chooser).setFiles(file);
     await until(async () => (await tone.textContent()) === file.name, 'custom tone saved');
     assert.equal((await resetTone.textContent()).trim(), '');
-    const [filenameBox, resetBox] = await Promise.all([tone.boundingBox(), resetTone.boundingBox()]);
+    // The drawer can still be sliding in. Compare all four controls in one
+    // layout snapshot so a frame between Playwright calls cannot move the row.
+    const [filenameBox, resetBox, playBox, chooseBox] = await tone.evaluate(name => {
+      const row = name.closest('.oie-notification-tone');
+      return [name, row.querySelector('[data-notification-tone-reset]'),
+        row.querySelector('[data-notification-preview]'), row.querySelector('[data-notification-tone-choose]')]
+        .map(node => node.getBoundingClientRect().toJSON());
+    });
+    assert([filenameBox, resetBox, playBox, chooseBox].every(box => box.width > 0 && box.height > 0));
     assert(resetBox.x >= filenameBox.x + filenameBox.width, 'reset sits to the right of the filename');
     assert(Math.abs(resetBox.y + resetBox.height / 2 - filenameBox.y - filenameBox.height / 2) <= 1, 'reset is centered on the filename');
-    const [playBox, chooseBox] = await Promise.all([tonePreview.boundingBox(), chooseTone.boundingBox()]);
     assert(playBox.x + playBox.width <= filenameBox.x && resetBox.x + resetBox.width <= chooseBox.x, 'tone name fits between preview and file chooser');
     assert(Math.abs(playBox.y + playBox.height / 2 - chooseBox.y - chooseBox.height / 2) <= 1, 'tone actions share a row');
     await until(async () => (await toneStatus.textContent()).includes('os primeiros 2 segundos'), 'trimmed tone feedback');

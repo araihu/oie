@@ -77,3 +77,6 @@
 .oie-reaction-actor-emojis>span,.oie-reaction-own-emoji{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-width:28px;min-height:28px;padding:2px;font-size:20px;border-radius:50%;line-height:1}
 .oie-reaction-own-emoji:hover{background:var(--oie-selected);text-decoration:none}
 .oie-reaction-own-emoji:focus-visible{outline:2px solid var(--oie-accent-text);outline-offset:1px}
+
+#oie-reaction-tip{position:fixed;inset:auto;margin:0;max-width:calc(100vw - 16px);padding:4px 8px;border:0;border-radius:var(--radius);background:var(--color-surface-dark);color:var(--color-on-surface-dark-strong);font-size:12px;line-height:16px;z-index:100}
+.dark #oie-reaction-tip{background:var(--color-surface);color:var(--color-on-surface-strong)}
