@@ -272,7 +272,7 @@ def native(*args, **kwargs):
         app.close()
 
 
-def select_engine(app, mode, identity, address=""):
+def select_engine(app, mode, identity, address="", *, expected_mode=None):
     app.wait(lambda: app.js("return !!window.OieRuntime?.generation;"), "settings runtime")
     app.js("window.dispatchEvent(new CustomEvent('drawer:open',{detail:{id:'settings'}}));return true;")
     app.wait(lambda: app.js("return !!document.querySelector('button[data-settings-target=engine]')?.offsetWidth;"), "engine settings entry")
@@ -280,6 +280,9 @@ def select_engine(app, mode, identity, address=""):
             "engine settings form was visible in General")
     app.js("document.querySelector('button[data-settings-target=engine]').click();return true;")
     app.wait(lambda: app.js("return !!document.querySelector('#engine-mode-form')?.offsetWidth;"), "engine settings")
+    if expected_mode is not None:
+        require(app.js("return document.querySelector('#engine-mode-' + %s).checked;" % json.dumps(expected_mode)),
+                "saved %s selection was not shown in Settings" % expected_mode)
     app.js("""const form = document.querySelector('#engine-mode-form');
         form.querySelector('#engine-mode-' + %s).click();
         form.elements.url.value = %s;
@@ -461,9 +464,7 @@ def main():
             with native(local_profile, "engine-mode-restart") as app:
                 require(app.js("return document.querySelector('#oie-app').dataset.engineId;") == ENGINE,
                         "saved remote selection was ignored on restart without a flag")
-                require(app.js("return document.querySelector('#engine-mode-remote').checked;"),
-                        "saved remote selection was not shown in Settings")
-                select_engine(app, "local", engine_id)
+                select_engine(app, "local", engine_id, expected_mode="remote")
                 require(app.js("return document.body.textContent.includes('Native offline fixture');"),
                         "switching back lost the local account")
                 app.quit()
