@@ -28,7 +28,9 @@ import (
 )
 
 //go:embed app.css
-var stylesheet []byte
+var appStylesheet []byte
+
+var stylesheet = linkAsset(appStylesheet, "/ui/chat-pattern.svg", chatPattern)
 
 func versionedStylesheetURL(path string, content []byte) string {
 	digest := sha256.Sum256(content)

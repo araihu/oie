@@ -162,3 +162,40 @@ func BenchmarkStaticAssetGzip(b *testing.B) {
 		handler.ServeHTTP(w, req)
 	}
 }
+
+func TestBrowserAssetVersion(t *testing.T) {
+	local := view{}
+	hosted := view{HostedSignIn: true}
+	dev := view{DevBuildID: "fixture"}
+	for _, name := range []string{"/ui/runtime.js", "/ui/app.css", "/ui/chat-pattern.svg", "/ui/cache/lru-cache.min.mjs", "/ui/emoji-picker.js", "/ui/offline-history.js"} {
+		url := local.assetURL(name)
+		plain := requestStatic(&Server{}, "GET", name, "", "", "")
+		if url != name+"?"+assetVersion(plain.Body.Bytes()) || dev.assetURL(name) != name {
+			t.Fatalf("bad asset URL for %s", name)
+		}
+		for _, encoding := range []string{"identity", "gzip"} {
+			for _, path := range []string{url, name, url + "0", url + "&v=other"} {
+				want := "no-cache"
+				if path == url {
+					want = cachehttp.PrivateImmutable.Control
+				}
+				res := requestStatic(&Server{}, "GET", path, encoding, "", "")
+				if res.Code != 200 || res.Header().Get("Cache-Control") != want {
+					t.Fatalf("%s %s %d %v", path, encoding, res.Code, res.Header())
+				}
+			}
+		}
+	}
+	if local.assetURL("/ui/runtime.js") == hosted.assetURL("/ui/runtime.js") ||
+		IsHostedAssetVersion(httptest.NewRequest("GET", local.assetURL("/ui/runtime.js"), nil)) ||
+		!IsHostedAssetVersion(httptest.NewRequest("GET", hosted.assetURL("/ui/runtime.js"), nil)) ||
+		IsHostedAssetVersion(httptest.NewRequest("GET", local.assetURL("/ui/offline-history.js"), nil)) {
+		t.Fatal("hosted asset scope")
+	}
+	for source, dep := range map[string]string{"/ui/app.css": "/ui/chat-pattern.svg", "/ui/cache.js": "/ui/cache/lru-cache.min.mjs", "/ui/scheduling.js": "/ui/wavesurfer/record.mjs"} {
+		res := requestStatic(&Server{}, "GET", source, "", "", "")
+		if !bytes.Contains(res.Body.Bytes(), []byte(local.assetURL(dep))) {
+			t.Fatalf("%s has a stale reference to %s", source, dep)
+		}
+	}
+}
