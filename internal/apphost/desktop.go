@@ -176,7 +176,8 @@ func (d *Desktop) prepare(ctx context.Context, selection DesktopEngine, probe bo
 		d.lastLocal = target.engine
 		baseURL = target.engine.URL()
 		options = append(options, web.WithEngineRequestEditor(target.engine.editEngineRequest))
-
+	} else {
+		options = append(options, web.WithRemoteNavigation())
 	}
 	options = append(options, web.WithEngineRequestEditor(editor))
 	options = append(options, d.options(target)...)

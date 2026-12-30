@@ -417,6 +417,14 @@ func (s *Server) GetAccount(ctx context.Context, r engineapi.GetAccountRequestOb
 }
 
 func (s *Server) ListAccounts(ctx context.Context, r engineapi.ListAccountsRequestObject) (engineapi.ListAccountsResponseObject, error) {
+	page, err := s.accountPage(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return engineapi.ListAccounts200JSONResponse(*page), nil
+}
+
+func (s *Server) accountPage(ctx context.Context, r engineapi.ListAccountsRequestObject) (*engineapi.AccountPage, error) {
 	limit := 50
 	if r.Params.Limit != nil {
 		limit = *r.Params.Limit
@@ -438,7 +446,7 @@ func (s *Server) ListAccounts(ctx context.Context, r engineapi.ListAccountsReque
 	for _, a := range list {
 		page.Items = append(page.Items, s.currentAccount(ctx, a))
 	}
-	return engineapi.ListAccounts200JSONResponse(page), nil
+	return &page, nil
 }
 
 func (s *Server) GetOperation(ctx context.Context, r engineapi.GetOperationRequestObject) (engineapi.GetOperationResponseObject, error) {

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Oie Engine API",
-    "version": "0.47.0",
+    "version": "0.48.0",
     "description": "Native engine API for account metadata, XMPP connections, text conversations, reply composition, explicit room sessions, durable message acceptance, and replayable SSE. Credentials are write-only and stored only by the owning engine. All timestamps are UTC and entity/operation IDs are UUIDv7. HTML belongs to the BFF. Known problem responses link to their catalog entry in the Link header with rel=\"help\". Send Prefer: oie-problem-documentation to include the URL in the Problem Details body. Hosted engines require an Oiê-issued bearer key on every API request over HTTPS. The empty security alternative represents local development engines only.",
     "contact": {
       "name": "Arai Hû",
@@ -1409,6 +1409,65 @@
           }
         },
         "x-cli-name": "context"
+      }
+    },
+    "/api/v1/chat-navigation": {
+      "get": {
+        "operationId": "getChatNavigation",
+        "tags": [
+          "Messages"
+        ],
+        "x-cli-ignore": true,
+        "summary": "Read a bounded latest chat window for a remote browser adapter",
+        "description": "Captures the replay cursor before reading up to 100 accounts and the selected conversation. Without a conversation ID, includes the first 100 active inbox entries and selects the first one. An empty inbox has no selection. A read conversation without a pending request includes at most 20 latest messages and their presentation. Unread and request views use their normal focused reads. No read receipt or protocol history request is sent.",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "query",
+            "description": "Select a known conversation and omit the inbox.",
+            "schema": {
+              "$ref": "#/components/schemas/ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor, accounts and the available scoped navigation data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatNavigation"
+                },
+                "example": {
+                  "engine": {
+                    "id": "019a5df0-0000-7000-8000-000000000003",
+                    "role": "local",
+                    "apiVersion": "0.48.0",
+                    "eventCursor": "019a5df0-0000-7000-8000-000000000003:1"
+                  },
+                  "accounts": {
+                    "items": []
+                  },
+                  "inbox": {
+                    "items": []
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
       }
     },
     "/api/v1/conversations/{conversationId}/messages/{messageId}/source-context": {
@@ -8016,7 +8075,8 @@
               "0.44.0",
               "0.45.0",
               "0.46.0",
-              "0.47.0"
+              "0.47.0",
+              "0.48.0"
             ]
           },
           "omemoEnabled": {
@@ -11323,6 +11383,32 @@
           "senderName": "Bob",
           "excerpt": "We should bake a cake.",
           "bodyText": "Great idea!"
+        }
+      },
+      "ChatNavigation": {
+        "type": "object",
+        "description": "Cursor-first navigation read. Reconcile concurrent changes through the event stream.",
+        "additionalProperties": false,
+        "required": [
+          "engine",
+          "accounts"
+        ],
+        "properties": {
+          "engine": {
+            "$ref": "#/components/schemas/Engine"
+          },
+          "accounts": {
+            "$ref": "#/components/schemas/AccountPage"
+          },
+          "inbox": {
+            "$ref": "#/components/schemas/ConversationPage"
+          },
+          "conversation": {
+            "$ref": "#/components/schemas/Conversation"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/MessagePage"
+          }
         }
       },
       "MessageSourceContext": {

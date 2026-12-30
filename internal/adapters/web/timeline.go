@@ -162,15 +162,18 @@ func (v view) timelineUnread() int {
 // loadLatestPane obtains action state and message decorations for this page in
 // one engine round trip. Source jumps and first-unread navigation use their own windows.
 func (s *Server) loadLatestPane(ctx context.Context, v *view, editor engineapi.RequestEditorFn) bool {
-	params := timelineInitialParams(*v)
-	*params.Limit = initialLatestSize
-	include := true
-	params.IncludePresentation = &include
-	response, err := s.client.ListMessagesWithResponse(ctx, v.ChatID, params, editor)
-	if err != nil || response.JSON200 == nil || response.JSON200.Presentation == nil {
-		return false
+	page := v.navigationPage
+	if page == nil {
+		params := timelineInitialParams(*v)
+		*params.Limit = initialLatestSize
+		include := true
+		params.IncludePresentation = &include
+		response, err := s.client.ListMessagesWithResponse(ctx, v.ChatID, params, editor)
+		if err != nil || response.JSON200 == nil || response.JSON200.Presentation == nil {
+			return false
+		}
+		page = response.JSON200
 	}
-	page := response.JSON200
 	if !validTimelinePage(*page, v.Selected.AccountId, v.ChatID, "older", nil, initialLatestSize) {
 		v.Unavailable = true
 		return true

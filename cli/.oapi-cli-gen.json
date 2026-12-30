@@ -1,12 +1,12 @@
 {
   "format": 1,
   "module": "github.com/araihu/oie/cli",
-  "specSHA256": "df313c8615ab7f7133bd4a10c82e79cf5f9c42eee378fe7570f69cef0847cfd4",
+  "specSHA256": "da3b695fbe328d75d3e61ae4fd7e7aa59e15bdc2188abed5183cc7cb202c00a7",
   "oapiCodegen": "v2.8.1",
   "files": {
     "cmd/oiectl/main.go": "933b986e8583aac3749f121f0447e68af4285e4e5c7621d4976163d003ac8d38",
-    "internal/api/client.gen.go": "4c4f89c9ad0c649a58c9e96ea590f97d3d76dd454c705064c55fd084bca96cc9",
-    "internal/cli/commands.gen.go": "f93f19d54a90ae09e75311b854102d21af8d592a394f3bf1aa7fdb1c3779bd1c",
+    "internal/api/client.gen.go": "221d3c30acd31511aae51e3615d4f854e82128f89c2e614bf51989ca7e92c13e",
+    "internal/cli/commands.gen.go": "6d0fe26d5fe92275e61da325aadd76c974dcb20b72b6e942ef3d75e3c4f888fa",
     "internal/cliruntime/auth.gen.go": "175ce220dec11b83d1d95c85302cbc11c7a6108e0c82cab4e9f63e0687c9d1db",
     "internal/cliruntime/input.gen.go": "46154c2b6d1b695394a4d5938470bfb169908aa99761a34f1d11670545f00843",
     "internal/cliruntime/output.gen.go": "c11d0bf4006e10b4219462d94eaa234206fba7756202b8af9c1142411f58d21c",
