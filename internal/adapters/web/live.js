@@ -145,10 +145,18 @@ window.OieRuntime.register('live', (life, route) => {
   }
   function editMessageBody(id){return id&&document.querySelector(`#message-timeline [data-message-id="${CSS.escape(id)}"] [data-message-bubble]`);}
   function mountEditIndicators(bubble){
-    const slot=bubble?.querySelector('[data-edit-indicators]');
-    if(!slot)return;
+    const stamp=bubble.querySelector('.oie-message-stamp');
+    if(!stamp||stamp.querySelector('[data-edit-state]'))return;
     const controls=window.OieRuntime.messageControls('edit',bubble.dataset.messageBubble);
-    if(controls)slot.replaceWith(controls);
+    if(!controls)return;
+    let slot=stamp.querySelector('.oie-message-leading-indicators');
+    if(!slot){
+      slot=document.createElement('div');
+      slot.className='oie-message-leading-indicators';
+      const first=stamp.querySelector('[data-message-status],[data-message-star-indicator],[data-message-time]');
+      stamp.insertBefore(slot,first);
+    }
+    slot.prepend(controls);
   }
   function renderEditMarkers(){
     for(const node of document.querySelectorAll('[data-editing-message],[data-edit-pending]')){node.removeAttribute('data-editing-message');node.removeAttribute('data-edit-pending');node.removeAttribute('aria-busy');}

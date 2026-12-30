@@ -252,6 +252,7 @@ if !v.CompactSource {
 <div data-menu-extra hx-trigger="oie:menu-load" hx-target="this" hx-select="[role=menu] > *, [data-menu-state]" hx-swap="innerHTML settle:0ms show:none" hx-sync="this:queue last" hx-push-url="false"></div>
 </template>
 @reactionPicker(v)
+<template data-star-indicator-template>@messageStarIndicator(v)</template>
 if !v.Preview {
 @forwardDialog(v)
 @retractMessageDialog(v)
@@ -1201,7 +1202,9 @@ if m.IsOwn && m.SendState=="queued" && !v.Preview {
 }
 @messageLeadingIndicators(v,m)
 @messageSendIndicator(v,m)
-@messageStarIndicator(v,m.Id)
+if v.StarsKnown && v.Stars[m.Id].Starred {
+@messageStarIndicator(v)
+}
 {{ position := messageTimelineTime(m.Message) }}
 <time data-message-time datetime={position.Format("2006-01-02T15:04:05Z07:00")}>{position.Format("15:04")}</time>
 </div>
@@ -1213,13 +1216,10 @@ if m.Moderation==nil && m.Retraction==nil {
 
 templ messageLeadingIndicators(v view,m messageView){
 {{ mentioned := !m.IsOwn && v.Selected!=nil && v.Selected.Kind=="room" && m.mentionsYou() }}
-if mentioned || m.IsOwn || messageEdited(m) || (m.Retraction!=nil && m.Retraction.OriginalAvailable) {
+if mentioned || messageEdited(m) || (m.Retraction!=nil && m.Retraction.OriginalAvailable) {
 <div class="oie-message-leading-indicators">
 if mentioned {
 <span class="oie-message-mention" data-message-mention role="img" aria-label={v.Text.MentionedYou} title={v.Text.MentionedYou}>{ "@" }</span>
-}
-if m.IsOwn {
-<span data-edit-indicators></span>
 }
 if messageEdited(m) || (m.Retraction!=nil && m.Retraction.OriginalAvailable) {
 @messageHistoryIndicator(v,m)
@@ -1287,8 +1287,8 @@ templ messageHistoryLink(v view,m messageView){
 }
 }
 
-templ messageStarIndicator(v view,id string){
-<span class="oie-message-star-indicator" data-message-star-indicator hidden?={!v.StarsKnown||!v.Stars[id].Starred} role="img" aria-label={v.Text.MessageStarred} title={v.Text.MessageStarred}>@glyph(heroicons.Icon16SolidStar)</span>
+templ messageStarIndicator(v view){
+<span class="oie-message-star-indicator" data-message-star-indicator role="img" aria-label={v.Text.MessageStarred} title={v.Text.MessageStarred}>@glyph(heroicons.Icon16SolidStar)</span>
 }
 
 // Rendered and original projections share one public ChatBubble content slot.
@@ -1300,11 +1300,13 @@ if m.StickerUrl!=nil {
 }else{
 @messageTextAndPreviews(v,m)
 }
+if videos := v.messageVideos(m.Id); len(videos) > 0 {
 <div data-message-videos={m.Id}>
-for _,item:=range v.messageVideos(m.Id) {
+for _,item:=range videos {
 @videoCard(v,item)
 }
 </div>
+}
 for _,item:=range v.MessageAudio[m.Id] {
 @retainedAudioPlayer(v,item)
 }
@@ -1329,6 +1331,7 @@ if !v.Preview {
 	}
 }
 </div>
+if len(v.MessagePreviews[m.Id]) > 0 {
 <div class="oie-message-previews" data-message-previews={m.Id}>
 if len(v.imagePreviews(m.Id)) > 0 {
 @viewerSource(v,m)
@@ -1339,6 +1342,7 @@ if m.StickerUrl==nil || p.Url==*m.StickerUrl {
 }
 }
 </div>
+}
 }
 
 templ messageMenuContent(v view, message messageView, menu templ.Component) {

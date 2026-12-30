@@ -35,7 +35,13 @@ window.OieRuntime.register('stars', life => {
     }
     for(const row of rows||document.querySelectorAll('[data-message-id][data-message-source]')){
       const value=states.get(row.dataset.messageId),starred=!!value?.known&&!!value.starred;row.dataset.starred=String(starred);
-      const indicator=row.querySelector('[data-message-star-indicator]');if(indicator&&!indicator.matches('button[data-star-message]'))indicator.hidden=!starred;
+      const indicator=row.querySelector('.oie-message-stamp [data-message-star-indicator]');
+      if(!starred)indicator?.remove();
+      else if(!indicator){
+        const time=row.querySelector('.oie-message-stamp [data-message-time]');
+        const template=document.querySelector('template[data-star-indicator-template]');
+        if(time&&template)time.before(template.content.cloneNode(true));
+      }
     }
     let buttons=window.OieRuntime.queryRows(rows,starButtons);
     if(changed?.size){

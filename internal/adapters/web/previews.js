@@ -205,6 +205,7 @@ window.OieRuntime.register('previews', life => {
             image.remove();
           }
         }
+        if(!container.childElementCount)container.remove();
       }
       if (dialog?.open && viewerOrigin === timeline) {
         const id = viewer.dataset.viewerMessageId;
@@ -223,7 +224,17 @@ window.OieRuntime.register('previews', life => {
     for(const fresh of root.querySelectorAll('#live-timeline [data-preview-id],#live-shared-results [data-preview-id],#info-shared-results [data-preview-id]')) {
       const existing=findAll(fresh.dataset.previewId);
       const message=fresh.closest('#live-timeline [data-message-previews]')?.dataset.messagePreviews;
-      const container=message&&document.querySelector(`#message-timeline [data-message-previews="${CSS.escape(message)}"]`);
+      const row=message&&timeline?.querySelector(`:scope > [data-message-id="${CSS.escape(message)}"]`);
+      let container=row?.querySelector('[data-message-previews]');
+      const presentation=row?.querySelector('[data-message-presentation]');
+      if(!container&&presentation){
+        // A preview may arrive after the text. Keep it next to the original
+        // presentation, including when the artwork belongs to a sticker.
+        container=document.createElement('div');
+        container.className='oie-message-previews';
+        container.dataset.messagePreviews=message;
+        presentation.after(container);
+      }
       if(container&&![...existing].some(scope=>container.contains(scope))) {
         const current=fresh.cloneNode(true);
         const insert=()=>{
