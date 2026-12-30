@@ -62,6 +62,25 @@ func hostedResponse(s *Server, r *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
+func TestHostedAssetCompression(t *testing.T) {
+	s := testServer(t, hostedConfig(t, t.TempDir(), false))
+	get := func(path string) *httptest.ResponseRecorder {
+		r := hostedRequest(http.MethodGet, path, "", nil)
+		r.Header.Set("Accept-Encoding", "gzip")
+		return hostedResponse(s, r)
+	}
+	public := get("/assets/styles.css")
+	if public.Code != http.StatusOK || public.Header().Get("Content-Encoding") != "gzip" ||
+		public.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("public stylesheet %d %v", public.Code, public.Header())
+	}
+	private := get("/ui/runtime.js")
+	if private.Code != http.StatusUnauthorized || private.Header().Get("Content-Encoding") != "" ||
+		private.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("signed-out runtime %d %v", private.Code, private.Header())
+	}
+}
+
 func TestHostedGuardsAllEngineOperations(t *testing.T) {
 	dir := t.TempDir()
 	s := testServer(t, hostedConfig(t, dir, false))

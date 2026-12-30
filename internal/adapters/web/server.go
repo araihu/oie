@@ -23,7 +23,6 @@ import (
 	"github.com/araihu/oie/internal/adapters/diagnostichttp"
 	"github.com/araihu/oie/internal/adapters/hostauth"
 	"github.com/araihu/oie/internal/adapters/httpapi/engineapi"
-	"github.com/araihu/oie/internal/adapters/web/appicons"
 
 	"golang.org/x/text/language"
 )
@@ -1024,55 +1023,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.serveBrand(w, r) {
 		return
 	}
-	assets := map[string]struct {
-		mime string
-		body []byte
-	}{
-		"/ui/draft-link-preview.js": {"text/javascript", draftLinkPreviewScript}, "/ui/draft-link-preview.css": {"text/css", draftLinkPreviewStylesheet},
-		"/ui/message-retractions.js": {"text/javascript", messageRetractionsScript},
-		"/ui/forwarding.js":          {"text/javascript", forwardingScript},
-		"/ui/scheduling.js":          {"text/javascript", schedulingScript},
-		"/ui/scheduling.css":         {"text/css", schedulingStylesheet},
-		"/ui/wavesurfer/LICENSE":     {"text/plain; charset=utf-8", waveSurferLicense},
-		"/ui/wavesurfer/player.mjs":  {"text/javascript", waveSurferPlayer},
-		"/ui/wavesurfer/record.mjs":  {"text/javascript", waveSurferRecorder},
-		"/ui/message-audio.js":       {"text/javascript", messageAudioScript},
-		"/ui/audio-duration.js":      {"text/javascript", audioDurationScript},
-		"/ui/sidebar.js":             {"text/javascript", sidebarScript},
-		"/ui/masonry.js":             {"text/javascript", masonryScript},
-		"/ui/presentation-time.js":   {"text/javascript", presentationTimeScript},
-		"/ui/reset-data.js":          {"text/javascript", resetDataScript},
-		"/ui/event-stream.js":        {"text/javascript", eventStreamScript},
-		"/ui/inbox-cache.js":         {"text/javascript", inboxCacheScript},
-		"/ui/mentions.js":            {"text/javascript", mentionsScript}, "/ui/mentions.css": {"text/css", mentionsStylesheet},
-
-		"/ui/notifications.js":       {"text/javascript", notificationScript},
-		"/ui/notification-worker.js": {"text/javascript", notificationWorkerScript},
-		"/ui/notification.wav":       {"audio/wav", notificationSound},
-
-		"/ui/room-management.js":  {"text/javascript", roomManagementScript},
-		"/ui/new-conversation.js": {"text/javascript", conversationPickerScript},
-		"/ui/room-entry.js":       {"text/javascript", roomEntryScript},
-		appicons.SpriteURL:        {"image/svg+xml", appIconSprite},
-		"/ui/room-archive.js":     {"text/javascript", roomArchiveScript},
-		"/ui/timeline.js":         {"text/javascript", timelineScript}, "/ui/timeline.css": {"text/css", timelineStylesheet},
-		"/ui/cache.js": {"text/javascript", cacheScript}, "/ui/cache/LICENSE.md": {"text/plain; charset=utf-8", cacheLibraryLicense}, "/ui/cache/lru-cache.min.mjs": {"text/javascript", cacheLibrary}, "/ui/documents.js": {"text/javascript", documentsScript}, "/ui/document.css": {"text/css", documentStylesheet},
-		"/ui/video-thumbnails.js": {"text/javascript", videoThumbnailsScript}, "/ui/video-frames.js": {"text/javascript", videoFramesScript}, "/ui/video-fallback.js": {"text/javascript", videoFallbackScript}, "/ui/video-indexed.js": {"text/javascript", videoIndexedScript}, "/ui/videos.js": {"text/javascript", videosScript}, "/ui/video.css": {"text/css", videosStylesheet},
-		"/ui/typing.js":    {"text/javascript", typingScript},
-		"/ui/contacts.js":  {"text/javascript", contactsScript},
-		"/ui/viewport.js":  {"text/javascript", viewportScript},
-		"/ui/reactions.js": {"text/javascript", reactionsScript}, "/ui/reactions.css": {"text/css", reactionsStylesheet}, "/ui/message-correction.css": {"text/css", messageCorrectionStylesheet}, "/ui/message-star.css": {"text/css", messageStarStylesheet}, "/ui/shared-actions.js": {"text/javascript", sharedActionsScript}, "/ui/shared-actions.css": {"text/css", sharedActionsStylesheet}, "/ui/read-state.js": {"text/javascript", readStateScript}, "/ui/runtime.js": {"text/javascript", runtimeScript}, "/ui/navigation.js": {"text/javascript", navigationScript}, "/ui/shared-content.js": {"text/javascript", sharedScript}, "/ui/actions.js": {"text/javascript", actionsScript}, "/ui/diagnostics.js": {"text/javascript", diagnosticsScript}, "/ui/stars.js": {"text/javascript", starsScript}, "/ui/message-history.js": {"text/javascript", messageHistoryScript}, "/ui/message-history.css": {"text/css", messageHistoryStylesheet}, "/ui/sender.js": {"text/javascript", senderScript}, "/ui/message-search.js": {"text/javascript", messageSearchScript}, "/ui/message-search.css": {"text/css", messageSearchStylesheet}, "/ui/conversation-search.js": {"text/javascript", conversationSearchScript}, "/ui/conversation-search.css": {"text/css", conversationSearchStylesheet}, "/ui/conversation-preferences.js": {"text/javascript", conversationPreferencesScript}, "/ui/formatting.js": {"text/javascript", formattingScript}, "/ui/previews.js": {"text/javascript", previewsScript}, "/ui/app.css": {"text/css", stylesheet}, "/ui/chat-pattern.svg": {"image/svg+xml", chatPattern}, "/ui/preview-landscape.svg": {"image/svg+xml", previewLandscape}, "/ui/theme.js": {"text/javascript", themeScript}, "/ui/live.js": {"text/javascript", liveScript},
-	}
-	if asset, ok := assets[r.URL.Path]; ok {
+	if asset, ok := uiAssets[r.URL.Path]; ok {
 		if s.createHostedKey != nil && r.URL.Path == "/ui/runtime.js" {
-			asset.body = hostedRuntimeScript
+			asset = hostedRuntimeAsset
 		}
 		if r.URL.Path == "/ui/notification-worker.js" && s.pushService != nil {
 			w.Header().Set("Service-Worker-Allowed", "/")
 		}
-		w.Header().Set("Content-Type", asset.mime)
-		w.Header().Set("ETag", cachehttp.Digest(asset.body))
-		cachehttp.Revalidate.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(asset.body) })).ServeHTTP(w, r)
+		asset.ServeHTTP(w, r)
 		return
 	}
 	if r.URL.Path == "/ui/timeline" {

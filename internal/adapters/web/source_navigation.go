@@ -5,8 +5,6 @@ import (
 	"compress/gzip"
 	"context"
 	"net/http"
-	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/araihu/oie/internal/adapters/httpapi/engineapi"
@@ -110,7 +108,7 @@ func (s *Server) loadSourceNavigation(ctx context.Context, r *http.Request, v *v
 
 func encodeFragment(w http.ResponseWriter, r *http.Request, body bytes.Buffer) bytes.Buffer {
 	w.Header().Add("Vary", "Accept-Encoding")
-	if !acceptsSourceGzip(r.Header.Values("Accept-Encoding")) {
+	if !acceptsGzip(r.Header.Values("Accept-Encoding")) {
 		return body
 	}
 	var compressed bytes.Buffer
@@ -123,30 +121,6 @@ func encodeFragment(w http.ResponseWriter, r *http.Request, body bytes.Buffer) b
 	}
 	w.Header().Set("Content-Encoding", "gzip")
 	return compressed
-}
-
-func acceptsSourceGzip(headers []string) bool {
-	wildcard := false
-	for _, header := range headers {
-		for entry := range strings.SplitSeq(header, ",") {
-			coding, parameter, hasParameter := strings.Cut(entry, ";")
-			coding = strings.ToLower(strings.TrimSpace(coding))
-			if coding != "gzip" && coding != "*" {
-				continue
-			}
-			allowed := true
-			if hasParameter {
-				key, value, ok := strings.Cut(strings.TrimSpace(parameter), "=")
-				q, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-				allowed = ok && strings.EqualFold(strings.TrimSpace(key), "q") && err == nil && q > 0 && q <= 1
-			}
-			if coding == "gzip" {
-				return allowed
-			}
-			wildcard = allowed
-		}
-	}
-	return wildcard
 }
 
 func (v *view) applyConversationPresentation(source *engineapi.MessagePresentation) {

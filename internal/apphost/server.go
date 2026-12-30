@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/araihu/goshtoso/assets"
 	"github.com/araihu/oie/api"
 	"github.com/araihu/oie/internal/adapters/browserpush"
 	"github.com/araihu/oie/internal/adapters/sqlite"
@@ -249,7 +248,7 @@ func (s *Server) httpServer(handler http.Handler, diag *diagnostics.Logger) *htt
 
 func presentationHandler(ui http.Handler) http.Handler {
 	presentation := http.NewServeMux()
-	presentation.Handle("GET /assets/", assets.Handler())
+	presentation.Handle("GET /assets/", web.GoshtosoAssets())
 	presentation.HandleFunc("/api/", http.NotFound)
 	presentation.Handle("/", ui)
 	return presentation

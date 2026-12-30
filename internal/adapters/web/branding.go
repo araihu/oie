@@ -1,7 +1,6 @@
 package web
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/json"
@@ -9,11 +8,14 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
-	"time"
+
+	"github.com/araihu/oie/internal/adapters/cachehttp"
 )
 
 //go:embed brand/*
 var brandFiles embed.FS
+
+var brandAssets = staticFiles{files: brandFiles}
 
 type manifestIcon struct {
 	Src     string `json:"src"`
@@ -74,28 +76,27 @@ func (s *Server) serveBrand(w http.ResponseWriter, r *http.Request) bool {
 		http.NotFound(w, r)
 		return true
 	}
-	data, err := brandFiles.ReadFile(path)
-	if err != nil {
-		http.NotFound(w, r)
-		return true
-	}
+	var contentType string
 	switch {
 	case strings.HasSuffix(path, ".svg"):
-		w.Header().Set("Content-Type", "image/svg+xml")
+		contentType = "image/svg+xml"
 	case strings.HasSuffix(path, ".png"):
-		w.Header().Set("Content-Type", "image/png")
+		contentType = "image/png"
 	case strings.HasSuffix(path, ".json"):
-		w.Header().Set("Content-Type", "application/json")
+		contentType = "application/json"
 	case strings.HasSuffix(path, ".txt"):
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		contentType = "text/plain; charset=utf-8"
 	default:
 		http.NotFound(w, r)
 		return true
 	}
+	serve := brandAssets.lookup(path, contentType, cachehttp.Policy{Control: "public, max-age=3600"})
+	if serve == nil {
+		http.NotFound(w, r)
+		return true
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(data)))
-	http.ServeContent(w, r, path, time.Time{}, bytes.NewReader(data))
+	serve.ServeHTTP(w, r)
 	return true
 }
 
