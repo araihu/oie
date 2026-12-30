@@ -1123,6 +1123,9 @@ async function launch() {
         });
         await record.click();
         await audio.getByText('Starting microphone…',{exact:true}).waitFor();
+        // The starting state also covers loading the recorder. Exercise
+        // cancellation with a real, outstanding microphone request.
+        await page.waitForFunction(() => typeof window.grantMicrophone === 'function');
         await page.evaluate(() => window.dispatchEvent(new Event('oie:desktop-hide')));
         await audio.waitFor({state:'hidden'});
         await page.evaluate(() => window.grantMicrophone());
