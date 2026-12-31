@@ -740,6 +740,27 @@ Media-file sync is separate from history sync and **off by default**. When expli
 
 **OPEN O09:** precise file types, upload staging/cancellation boundary, multi-attachment send semantics, preview retention, quotas, transcodes, transfer resumption, and cleanup of retained unreferenced files. WhatsApp-like interaction defaults are proposed in section 14; WhatsApp's file-size limits do not determine XMPP limits.
 
+### 8.1 Image viewer and conversation gallery
+
+**AGREED** · 2026-12-31. Open pictures in place from a conversation, shared
+media or starred messages. Start with the whole image visible. Show an
+available preview immediately and preserve the point being read through
+zoom, rotation and arrival of the original. Keep the chat stationary and
+return to the invoking view with its draft, focus, filters and scroll position.
+
+On touch screens, let the image fill the visible area with controls over it.
+Offer pinch, double-tap, pan and equivalent controls. While zoomed, dragging
+explores the image. At fit, navigate chronologically within the source
+conversation. Provide previous/next controls, thumbnails, image details,
+Star, Go to message, Save original, Copy image and device sharing according
+to available capabilities. Apply the device download policy to nearby items.
+
+Extract the reusable interaction from Margo into Goshtoso. Migrate Margo's
+images and Mermaid diagrams first, then integrate Oiê through public APIs.
+The [image viewer specification](image-viewer-discussion.md) defines the
+interaction and lifecycle requirements. The [implementation plan](media-viewer-plan.md)
+tracks delivery and validation separately from the agreed behavior.
+
 ## 9. Deletion and synchronization
 
 ### 9.1 Explicit deletion
@@ -1342,7 +1363,8 @@ These scenarios validate **AGREED** behavior; proposed mechanisms such as a part
 | Search | Global/per-conversation metadata search returns source context. Latest versions are default; historical/retracted matches require their independent filters. Offline results clearly cover only cached data. |
 | Retraction | Supported own retraction uses its separate action. While retained, retracted originals display a placeholder/Reveal original and remain outside ordinary search/library views. No guarantee of erasing another client's copy is shown. |
 | Deletion | Device-local deletion leaves other device copies intact, including with a shared hosted engine. All-copy deletion propagates on sync. All revisions/derived entries disappear within scope, including under both Include filters; known deletion markers prevent revival. |
-| Downloaded files | Small previews default automatic, originals on demand, preferences per device. Downloads persist until explicit deletion under the default. Optional file removal preserves shared references. A supported digest mismatch is not shown as verified success. |
+| Downloaded files | Small previews default automatic. Nearby image originals download by default, or on demand when disabled on the device. Other originals stay on demand. Downloads persist until explicit deletion under the default. Optional file removal preserves shared references. A supported digest mismatch is not shown as verified success. |
+| Image viewer | Open an old screenshot, zoom to a line, rotate and receive the original. Keep the line in view. Browse adjacent images in the same conversation, then close once and recover the original message position and draft. See [viewer acceptance scenarios](media-viewer-plan.md#acceptance-scenarios). |
 | Forwarding | Destination account/capabilities govern the new outgoing message. Source attribution is opt-in. Media is obtained/uploaded with progress/errors; unavailable files do not silently become forwarded source links. |
 | Rooms | Discover/join/create/invite and name/topic changes follow support/permissions. Reconnect rejoins active rooms except explicit leave/revoked access. Leaving preserves saved history. |
 | Read and presence | Automatic reads require the active, focused conversation. At the latest end, earlier unread messages clear too. Explicit Mark as read sends supported receipts under the effective conversation policy. An override takes precedence over the engine default. Unread reminders preserve sent receipts. Account DND suppresses alerts while reception/counts continue. |
