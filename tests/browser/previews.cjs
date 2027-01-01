@@ -177,6 +177,21 @@ function thumbnail(color,width=8,height=8){
    const frames=await page.evaluate(()=>{cancelAnimationFrame(window.viewerFrame);return window.viewerFrames});
    assert(frames.length>3);
    for(const frame of frames)frame.forEach((value,i)=>assert(Math.abs(value-frames[0][i])<=1,JSON.stringify([frames[0],frame])));
+   // A failed stylesheet can precede the custom element upgrade. The
+   // thumbnail's load handler must not clear the retry in either order.
+   const asset=mobile?'js/media-viewer.js':'media-viewer.css';
+   let attempts=0;
+   await page.route('**/assets/'+asset,route=>++attempts===1?route.abort():route.continue());
+   await page.reload();
+   await activate(opener);
+   await retry.waitFor();
+   assert.match(await viewer.locator('[data-viewer-feedback]').innerText(),/carregar os controles/);
+   await ready(256);
+   await activate(retry);
+   await ready(600);
+   assert.equal(attempts,2);
+   await page.keyboard.press('Escape');
+   await viewer.waitFor({state:'hidden'});
    if(!mobile){
     // Keep the selected item, but replace its original while decoding.
     await page.reload();

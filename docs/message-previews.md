@@ -115,10 +115,10 @@ programmatic activation, excluding the touch double-tap interval.
 | Measurement | Baseline 09b30c9b | Host viewer |
 | --- | ---: | ---: |
 | Cold requests | 39 | 39 |
-| Cold bytes | 761,791 | 763,786 |
+| Cold bytes | 761,795 | 763,889 |
 | Viewer asset requests before opening | 0 | 0 |
-| First animation frame with image dimensions | 34.7 ms | 29.3 ms |
-| Original present and decode resolved | 217.4 ms | 129.4 ms |
+| First animation frame with image dimensions | 22.6 ms | 25.0 ms |
+| Original present and decode resolved | 198.7 ms | 122.7 ms |
 
 The first image can now be the thumbnail. Timings depend on host load.
 The browser regression samples timeline and composer geometry and scroll

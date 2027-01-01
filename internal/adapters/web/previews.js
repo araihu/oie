@@ -192,16 +192,16 @@ window.OieRuntime.register('previews', life => {
     next.retry=retry;
     feedback(labels.loading);
     const active=()=>selection===next&&!life.signal.aborted;
-    try{
-      await Promise.all([viewerAsset(viewer.dataset.styles,true),viewerAsset(viewer.dataset.script)]);
-    }catch{
-      if(active())feedback(viewer.dataset.controlsFailed,retry);
-      return;
-    }
+    // A late custom-element upgrade can clear feedback when it observes
+    // the thumbnail. Wait for both assets before reporting either failure.
+    const assets=await Promise.allSettled([viewerAsset(viewer.dataset.styles,true),viewerAsset(viewer.dataset.script)]);
     if(!active())return;
     if(!media.hasAttribute('data-loaded')){
-      // Upgrade can attach the built-in loader to the temporary thumbnail.
-      media.reset();
+      media.reset?.();
+      if(assets.some(asset=>asset.status==='rejected')){
+        feedback(viewer.dataset.controlsFailed,retry);
+        return;
+      }
       media.setAttribute('data-loaded','');
     }
     viewport.resize();
