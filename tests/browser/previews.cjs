@@ -84,6 +84,146 @@ function thumbnail(color,width=8,height=8){
  const base='http://127.0.0.1:'+port,browser=await chromium.launch({headless:true}),errors=[],external=[],findings=[];
  const until=async(fn,label)=>{for(let i=0;i<180;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error('Timed out: '+label)};
  const scope=(page,p)=>page.locator(`#message-timeline [data-preview-id="${p.id}"]`);
+ async function checkImageViewer(p,other,mobile){
+  const context=await browser.newContext({
+   viewport:mobile?{width:390,height:844}:{width:1280,height:850},
+   hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce',
+  });
+  const activate=locator=>mobile?locator.tap():locator.click();
+  await context.addInitScript(()=>localStorage.setItem('oie.device.auto-image-downloads.v1','false'));
+  const page=await context.newPage(),errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  const opener=scope(page,p).locator('[data-preview-expand]').first();
+  const viewer=page.locator('#oie-image-viewer');
+  const viewport=viewer.locator('gs-media-viewport');
+  const image=viewport.locator('img');
+  const retry=viewer.locator('[data-viewer-action=retry]');
+  const originalRoute='**/ui/media/'+originalHash+'?original=1';
+  const ready=width=>until(()=>image.evaluate(img=>img.naturalWidth).then(w=>w===width),'image width '+width);
+  let releaseScript,releaseOriginal,requests=0;
+  const scriptGate=new Promise(resolve=>{releaseScript=resolve});
+  const originalGate=new Promise(resolve=>{releaseOriginal=resolve});
+  await page.route('**/assets/js/media-viewer.js',async route=>{await scriptGate;await route.continue()});
+  await page.route(originalRoute,async route=>{
+   requests++;
+   if(requests===1){await originalGate;await route.abort('internetdisconnected')}
+   else await route.continue();
+  });
+  try{
+   await page.goto(base+'/?account='+account+'&chat='+chat+'&lang=pt-BR&theme=dark');
+   await page.locator('#message-composer').fill('Rascunho da conversa');
+   await opener.scrollIntoViewIfNeeded();
+   await page.evaluate(()=>document.fonts.ready);
+   await page.waitForTimeout(250);
+   assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>e.name.includes('media-view'))),[]);
+   await page.evaluate(()=>{
+    const timeline=document.querySelector('#message-timeline'),composer=document.querySelector('#message-composer');
+    window.viewerFrames=[];
+    function sample(){
+     window.viewerFrames.push([timeline.scrollTop,...[timeline,composer].flatMap(el=>{
+      const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height];
+     })]);
+     window.viewerFrame=requestAnimationFrame(sample);
+    }
+    sample();
+   });
+   await activate(opener);
+   await viewer.waitFor({state:'visible'});
+   await ready(256);
+   releaseScript();
+   await until(()=>viewport.evaluate(el=>el.ready),'viewport loaded after first tap');
+   assert.equal(await viewer.locator('dialog').count(),0);
+   await viewport.focus();
+   await page.keyboard.press('+');
+   await until(()=>viewport.evaluate(el=>el.scale>1),'zoom on preview');
+   releaseOriginal();
+   await retry.waitFor();
+   assert.equal(await image.evaluate(img=>img.naturalWidth),256);
+   assert.equal(requests,1);
+   await activate(retry);
+   await ready(600);
+   assert.equal(requests,2);
+   assert(await viewport.evaluate(el=>el.scale>1),'zoom retained on decode');
+   await viewport.focus();
+   await page.keyboard.press('Home');
+   assert.equal(await viewport.evaluate(el=>el.scale),1);
+   await activate(viewer.locator('[data-viewer-action=tools]'));
+   await page.keyboard.press('Escape');
+   assert(await viewer.isVisible());
+   await viewer.locator('[data-viewer-tools]').waitFor({state:'hidden'});
+   if(mobile){
+    const before=await image.boundingBox();
+    await image.tap();
+    await viewer.locator('gs-media-viewer[data-immersive]').waitFor();
+    assert.deepEqual(await image.boundingBox(),before);
+    await image.tap();
+    await viewer.locator('gs-media-viewer:not([data-immersive])').waitFor();
+    const session=await context.newCDPSession(page);
+    const touch=(type,y)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:190,y}]:[]});
+    await touch('touchStart',300);
+    for(let y=330;y<=570;y+=30)await touch('touchMove',y);
+    await touch('touchEnd');
+    await viewer.waitFor({state:'hidden'});
+    // The first tap after a pull may have no compatibility click.
+    await opener.tap();
+    await viewer.waitFor({state:'visible'});
+    await ready(600);
+   }
+   await scope(page,p).evaluate(el=>el.replaceWith(el.cloneNode(true)));
+   await page.keyboard.press('Escape');
+   await viewer.waitFor({state:'hidden'});
+   await until(()=>opener.evaluate(el=>el===document.activeElement),'focus on replacement opener');
+   assert.equal(await page.locator('#message-composer').inputValue(),'Rascunho da conversa');
+   const frames=await page.evaluate(()=>{cancelAnimationFrame(window.viewerFrame);return window.viewerFrames});
+   assert(frames.length>3);
+   for(const frame of frames)frame.forEach((value,i)=>assert(Math.abs(value-frames[0][i])<=1,JSON.stringify([frames[0],frame])));
+   if(!mobile){
+    // Keep the selected item, but replace its original while decoding.
+    await page.reload();
+    let release;
+    const delayed=new Promise(resolve=>{release=resolve});
+    await page.route(originalRoute,async route=>{await delayed;await route.continue()});
+    const request=page.waitForRequest(originalRoute);
+    await activate(opener);
+    await request;
+    const previous={...p};
+    Object.assign(p,{revisionId:id(997),fileHash:animatedHash,fileMimeType:'image/gif',fileSize:animated.length});
+    emit('message.preview_changed');
+    await ready(2);
+    const response=page.waitForResponse(originalRoute);
+    release();
+    await (await response).finished();
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.equal(await image.evaluate(img=>img.naturalWidth),2);
+    Object.assign(p,previous);
+    assert.deepEqual(errors,[]);
+    return;
+   }
+   await page.unroute(originalRoute);
+   // A delayed previous selection must never replace the current picture.
+   let resume;
+   const gate=new Promise(resolve=>{resume=resolve});
+   await page.route(originalRoute,async route=>{await gate;await route.continue()});
+   // A new document cannot reuse the decoded image from the retry.
+   await page.reload();
+   const pending=page.waitForRequest(originalRoute);
+   await activate(opener);
+   await pending;
+   await ready(256);
+   await viewer.locator('[data-viewer-action=close]').tap();
+   await viewer.waitFor({state:'hidden'});
+   await scope(page,other).locator('[data-preview-expand]').first().tap();
+   await ready(2);
+   const completed=page.waitForResponse(originalRoute);
+   resume();
+   await (await completed).finished();
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   assert.equal(await image.evaluate(img=>img.naturalWidth),2);
+   await scope(page,other).evaluate(el=>el.remove());
+   await viewer.waitFor({state:'hidden'});
+   assert.deepEqual(errors,[]);
+  }finally{releaseScript();releaseOriginal();await context.close()}
+ }
  async function loadFromMessage(page, preview) {
   const row = page.locator('#message-timeline [data-message-id="' + preview.messageId + '"]');
   await row.locator('[data-message-menu-trigger]').click();
@@ -370,6 +510,9 @@ function thumbnail(color,width=8,height=8){
   emit('message.preview_changed');
   await until(()=>gifImage.evaluate((img,hash)=>img.complete && img.currentSrc.endsWith(hash+'?original=1'),animatedHash),'restored original can animate after failure');
   await retryContext.close();
+  state.room=false;
+  await checkImageViewer(previews[1],gif,true);
+  await checkImageViewer(previews[1],gif,false);
   console.log('PASS: lazy automatic/device-controlled image downloads, structured cards, expansion, safe retries, focus/drafts, no provider browser requests and own alignment');
  }finally{await browser.close();child.kill('SIGTERM');for(const stream of streams)stream.end();api.closeAllConnections();await new Promise(r=>api.close(r))}
 })().catch(error=>{console.error(error);process.exitCode=1});

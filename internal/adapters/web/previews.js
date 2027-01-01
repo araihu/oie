@@ -123,15 +123,116 @@ window.OieRuntime.register('previews', life => {
     if(save){save.disabled=!scope.dataset.previewFile;save.hidden=!scope.dataset.previewFile;}
     syncImageLoad(scope);
     if(scope.dataset.previewKind==='link')syncSharedRefresh(scope);
-    if(viewing===scope.dataset.previewId&&contextOf(scope)===viewerOrigin)updateViewer(scope);
+    if(viewing===scope.dataset.previewId&&contextOf(scope)===viewerOrigin&&scope.dataset.previewMessage===viewer.dataset.viewerMessageId)updateViewer(scope);
   }
+  // Keep the viewer bundle out of cold chat loads. Share in-flight assets
+  // across route lifetimes, but allow a failed request to be retried.
+  function viewerAsset(url,style=false) {
+    const cache=window.OieRuntime.memory;
+    if(!cache.has(url))cache.set(url,new Promise((resolve,reject)=>{
+      const tag=document.createElement(style?'link':'script');
+      if(style){tag.rel='stylesheet';tag.href=url;}else tag.src=url;
+      tag.onload=resolve;
+      tag.onerror=()=>{tag.remove();cache.delete(url);reject();};
+      document.head.append(tag);
+    }));
+    return cache.get(url);
+  }
+  let selection=null,detailsOnly=false;
+  const mediaPath=path=>/^\/ui\/media\/[0-9a-f]{64}$/.test(path)?path:'';
+  function currentSource(){
+    return [...findAll(viewing)].find(item=>contextOf(item)===viewerOrigin &&
+      item.dataset.previewKind==='image' && item.dataset.previewMessage===viewer.dataset.viewerMessageId);
+  }
+  function imageFor(src,alt){
+    const image=new Image();
+    image.className='oie-expanded-image';
+    image.alt=alt;
+    image.draggable=false;
+    image.src=src;
+    return image;
+  }
+  async function present(scope,force=false){
+    const p=scope.dataset;
+    const thumb=mediaPath(p.previewImage),file=detailsOnly?'':mediaPath(p.previewFile);
+    const key=[p.previewId,p.previewRevision,thumb,file,p.previewDownload,p.previewStatus].join(':');
+    if(!force&&selection?.key===key)return;
+    const media=viewer.querySelector('gs-media-viewer');
+    const viewport=media.querySelector('gs-media-viewport');
+    const alt=p.previewTitle||labels.image||'';
+    const sameItem=selection?.scope.dataset.previewId===p.previewId;
+    const next={key,scope};
+    selection=next;
+    viewport.cancelInteraction?.();
+    const showing=viewport.firstElementChild?.getAttribute('src');
+    const original=file&&file+'?original=1';
+    // Keep the visible preview if the ready revision also replaces its thumbnail.
+    const keepPreview=sameItem&&original&&mediaPath(showing);
+    if(!keepPreview&&(!showing||showing!==thumb&&showing!==original)){
+      viewport.replaceChildren();
+      if(thumb)viewport.append(imageFor(thumb,alt));
+    }
+    // Start the same-origin request alongside the optional controls.
+    const pending=original&&showing!==original?imageFor(original,alt):null;
+    const retry=()=>{
+      const item=currentSource();
+      if(selection!==next||!item)return;
+      if(!file&&!detailsOnly)download(item);
+      present(item,true);
+    };
+    function feedback(text,action){
+      if(media.feedback)media.feedback(text,action);
+      else{
+        const status=media.querySelector('[data-viewer-feedback]');
+        status.hidden=!text;
+        status.querySelector('span').textContent=text;
+        media.querySelector('[data-viewer-action=retry]').hidden=!action;
+      }
+    }
+    next.retry=retry;
+    feedback(labels.loading);
+    const active=()=>selection===next&&!life.signal.aborted;
+    try{
+      await Promise.all([viewerAsset(viewer.dataset.styles,true),viewerAsset(viewer.dataset.script)]);
+    }catch{
+      if(active())feedback(viewer.dataset.controlsFailed,retry);
+      return;
+    }
+    if(!active())return;
+    if(!media.hasAttribute('data-loaded')){
+      // Upgrade can attach the built-in loader to the temporary thumbnail.
+      media.reset();
+      media.setAttribute('data-loaded','');
+    }
+    viewport.resize();
+    if(!file){
+      const failed=next.error||p.previewDownload==='failed'&&!downloading.has(viewing);
+      if(detailsOnly)feedback(thumb?'':labels.notDownloaded);
+      else if(failed)feedback(next.error||p.previewStatus||labels.failed,retry);
+      else feedback(labels.loading);
+      return;
+    }
+    if(!pending){feedback('');return;}
+    feedback(labels.loading);
+    const ok=await viewport.replaceSource(pending,{preserveView:true});
+    if(active())feedback(ok?'':labels.failed,ok?null:retry);
+  }
+  // Live fragments can replace the opener without changing the preview ID.
+  const sourceChanges=new MutationObserver(()=>{
+    if(!selection||selection.scope.isConnected)return;
+    if(!viewerOrigin?.isConnected){
+      viewerOrigin=viewerOrigin?.id?document.getElementById(viewerOrigin.id):document.querySelector('[data-info-stars]');
+    }
+    const item=currentSource();
+    if(!item){dialog.close();return;}
+    selection.scope=item;
+    updateViewer(item);
+  });
+  life.cleanup(()=>{sourceChanges.disconnect();selection=null;});
+
   function updateViewer(scope) {
     if(!viewer)return;const data=state(viewer);if(!data)return;
-    const file=scope.dataset.previewFile;
-    const next=file?file+'?original=1':'';
-    if(data.viewerSrc!==next){data.viewerFailed=false;data.viewerSrc=next;}
-    data.viewerLabel=scope.dataset.previewTitle || labels.image || '';
-    data.viewerStatus=next?'':scope.dataset.previewStatus || labels.notDownloaded || '';
+    present(scope);
     viewer.dataset.viewerMessageId=scope.dataset.previewMessage || '';
     document.dispatchEvent(new CustomEvent('oie:viewer-source',{detail:{messageId:viewer.dataset.viewerMessageId}}));
     const identity=viewer.querySelector('[data-viewer-identity]');
@@ -160,18 +261,33 @@ window.OieRuntime.register('previews', life => {
       return;
     }
     window.OieRuntime.mountRegion('image');
-    viewing=scope.dataset.previewId;menuOpener=fromMenu;viewerOrigin=contextOf(scope);state(viewer).viewerActive=true;updateViewer(scope);
+    viewing=scope.dataset.previewId;
+    menuOpener=fromMenu;
+    viewerOrigin=contextOf(scope);
+    detailsOnly=info;
+    state(viewer).viewerActive=true;
+    if(!info){
+      if(scope.dataset.previewFile||['queued','downloading'].includes(scope.dataset.previewDownload))registerOriginal(scope);
+      else download(scope);
+    }
+    updateViewer(scope);
+    sourceChanges.observe(document.body,{childList:true,subtree:true});
     window.dispatchEvent(new CustomEvent('modal:open',{detail:{id:'oie-image-viewer'}}));
-    if(info)life.timeout(()=>viewer.querySelector('[data-viewer-info]')?.click(),40);
+    if(info)life.timeout(()=>{if(dialog.open&&detailsOnly)viewer.querySelector('[data-viewer-info]')?.click();},40);
   }
   // A disabled focused action can leave focus on body while this native modal
   // remains open. Consume that Escape before the underlying Drawer's window
   // listener; an inner popover already handles and stops its own Escape.
   life.on(document,'keydown',event=>{
     if(event.key!=='Escape'||!dialog?.open)return;
-    event.preventDefault();event.stopPropagation();dialog.close();
+    event.preventDefault();event.stopPropagation();
+    dialog.dispatchEvent(new Event('cancel',{cancelable:true}));
   });
   function viewerClosed(){
+    if(dialog.open)return;
+    sourceChanges.disconnect();
+    selection=null;
+    viewer.querySelector('gs-media-viewport').replaceChildren();
     const previous=viewing,origin=viewerOrigin,message=viewer.dataset.viewerMessageId;viewing='';
     if(state(viewer))state(viewer).viewerActive=false;
     // A new message may replace the timeline while the dialog is open. Restore
@@ -184,12 +300,32 @@ window.OieRuntime.register('previews', life => {
       (target||row)?.focus({preventScroll:true});
     },0);
   }
-  life.on(dialog,'close',viewerClosed);
+  function bindViewer(){
+    if(!dialog)return;
+    const media=dialog.querySelector('gs-media-viewer');
+    life.on(dialog,'close',viewerClosed);
+    life.on(media,'gs-media-dismiss',()=>dialog.close());
+    life.on(media,'click',event=>{
+      if(media.dismiss)return;
+      const action=event.target.closest('[data-viewer-action]')?.dataset.viewerAction;
+      if(action==='close')dialog.close();
+      if(action==='retry')selection?.retry();
+    });
+    life.on(dialog,'cancel',event=>{
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const info=viewer.querySelector('[data-viewer-info][aria-expanded=true]');
+      if(info)info.click();
+      else if(media.dismiss)media.dismiss('cancel');
+      else dialog.close();
+    },true);
+  }
+  bindViewer();
   life.on(document,'oie:image-mounted',()=>{
     if(dialog)return;
     viewer=document.querySelector('[data-image-viewer]');
     dialog=document.getElementById('oie-image-viewer');
-    life.on(dialog,'close',viewerClosed);
+    bindViewer();
   });
   function synchronize(root,rows) {
     if(!root||life.signal.aborted)return;
@@ -359,7 +495,7 @@ window.OieRuntime.register('previews', life => {
     return pending;
   }
   async function requestDownload(scope) {
-    const id=scope.dataset.previewId;
+    const id=scope.dataset.previewId,revision=scope.dataset.previewRevision;
     const feedback=scope.querySelector('[data-preview-feedback]');if(feedback)feedback.textContent=labels.loading || '';
     const controller=new AbortController(),timeout=life.timeout(()=>controller.abort(),12000);
     let failure=labels.failed || '';
@@ -370,15 +506,23 @@ window.OieRuntime.register('previews', life => {
       if(life.signal.aborted)return;
       if(!response.ok||!result.ok){failure=result.message || failure;throw new Error('preview_rejected');}
       const p=result.preview;
-      if(p&&p.id===id)for(const matching of findAll(id))apply(matching,{previewUrl:p.url||'',previewName:p.title||scope.dataset.previewName||'',previewMime:p.fileMimeType||'',previewSize:p.fileSize===undefined?'':String(p.fileSize),previewTitle:p.title||'',previewDescription:p.description||'',previewSite:p.siteName||'',previewImage:source(p.imageHash),previewFile:p.downloadState==='ready'?source(p.fileHash):'',previewState:p.state,previewDownload:p.downloadState,previewRevision:p.revisionId,previewStatus:result.message||''});
+      if(p&&p.id===id)for(const matching of findAll(id)){
+        // A later SSE revision takes precedence over an earlier POST.
+        if(matching.dataset.previewRevision!==revision)continue;
+        apply(matching,{previewUrl:p.url||'',previewName:p.title||scope.dataset.previewName||'',previewMime:p.fileMimeType||'',previewSize:p.fileSize===undefined?'':String(p.fileSize),previewTitle:p.title||'',previewDescription:p.description||'',previewSite:p.siteName||'',previewImage:source(p.imageHash),previewFile:p.downloadState==='ready'?source(p.fileHash):'',previewState:p.state,previewDownload:p.downloadState,previewRevision:p.revisionId,previewStatus:result.message||''});
+      }
       if(feedback)feedback.textContent='';
       return true;
     } catch(error) {
       if(life.signal.aborted)return;
       const current=find(id)||scope,feedback=current.querySelector('[data-preview-feedback]');
+      if(current.dataset.previewRevision!==revision)return false;
       const message=failure;
       if(feedback)feedback.textContent=message || '';
-      if(viewing===id&&state(viewer))state(viewer).viewerStatus=message || '';
+      if(viewing===id&&selection&&!detailsOnly&&selection.scope.dataset.previewRevision===revision){
+        selection.error=message;
+        viewer.querySelector('gs-media-viewer').feedback?.(message,selection.retry);
+      }
       return false;
     } finally {
       clearTimeout(timeout);
@@ -421,13 +565,10 @@ window.OieRuntime.register('previews', life => {
       try{await window.OieRuntime.saveFile(path+'?download='+encodeURIComponent(name),name,opener);}catch{if(!life.signal.aborted)window.dispatchEvent(new CustomEvent('notify',{detail:{kind:'toast',tone:'danger',message:labels.failed||''}}));}return;
     }
     if(menu?.id.startsWith('info-preview-')){
-      if(scope.dataset.previewFile)registerOriginal(scope);
       expand(scope,true,true);return;
     }
     if(menu||button.hasAttribute('data-preview-expand')){
       expand(scope,!!menu);
-      if(scope.dataset.previewFile||['queued','downloading'].includes(scope.dataset.previewDownload))registerOriginal(scope);
-      else download(scope);
     }else download(scope);
   });
 });

@@ -454,6 +454,16 @@ for(const item of s.items){if(selected&&selected!==item.emoji)continue;const row
  const nativeTarget=target=>target.closest('a,button,input,textarea,select,video,audio,[contenteditable],[role=button],[role=slider],[data-message-menu-slot]');
  function cancelGesture(){if(gesture)clearTimeout(gesture.timer);gesture=null}
  function cancelPrimary(){if(delayedPrimary)clearTimeout(delayedPrimary.timer);delayedPrimary=null}
+ function delayPrimary(primary){
+  cancelPrimary();
+  const next={primary,timer:0};
+  delayedPrimary=next;
+  next.timer=life.timeout(()=>{
+   if(delayedPrimary!==next)return;
+   delayedPrimary=null;lastTap=null;
+   if(primary.isConnected&&!primary.disabled)primary.click();
+  },320);
+ }
  function openMessageMenu(source){const trigger=document.querySelector('[data-message-menu-trigger="'+CSS.escape(source.dataset.messageBubble)+'"]');if(trigger&&!trigger.disabled&&trigger.getAttribute('aria-expanded')!=='true')trigger.click()}
  life.on(document,'pointerdown',event=>{
   suppressClick=null;cancelPrimary();if(!['touch','pen'].includes(event.pointerType))return;cancelGesture();const primary=event.target.closest('[data-preview-expand],[data-document-open]');if(event.isPrimary===false||event.button!==0||event.target.closest('a,input,textarea,select,video,audio,[contenteditable]')||nativeTarget(event.target)&&(!primary||primary.disabled)){lastTap=null;return}const source=event.target.closest('[data-message-bubble]');if(!source)return;
@@ -463,7 +473,11 @@ for(const item of s.items){if(selected&&selected!==item.emoji)continue;const row
  life.on(document,'pointermove',event=>{if(gesture&&gesture.id===event.pointerId&&Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)>10){cancelGesture();lastTap=null}},{passive:true});
  life.on(document,'pointerup',event=>{
   if(!gesture||gesture.id!==event.pointerId)return;const candidate=gesture;cancelGesture();if(candidate.held||!candidate.source.isConnected)return;const now=performance.now();if(now-candidate.time>450){lastTap=null;return}
-  if(lastTap&&lastTap.source===candidate.source&&now-lastTap.time<=320&&Math.hypot(candidate.x-lastTap.x,candidate.y-lastTap.y)<=24){event.preventDefault();lastTap=null;suppressClick={source:candidate.source,until:now+700};close(false);void prepare(candidate.source.dataset.messageBubble,candidate.source)}else lastTap={...candidate,time:now}
+  if(lastTap&&lastTap.source===candidate.source&&now-lastTap.time<=320&&Math.hypot(candidate.x-lastTap.x,candidate.y-lastTap.y)<=24){event.preventDefault();lastTap=null;suppressClick={source:candidate.source,until:now+700};close(false);void prepare(candidate.source.dataset.messageBubble,candidate.source);return}
+  lastTap={...candidate,time:now};
+  // Chromium can omit the compatibility click after a pull-to-dismiss.
+  // A completed image tap still needs to wait for a possible reaction.
+  if(candidate.primary?.matches('[data-preview-expand]'))delayPrimary(candidate.primary);
  },{passive:false});
  life.on(document,'pointercancel',()=>{releasePickerPress();cancelGesture();cancelPrimary();lastTap=null},{passive:true});
  life.on(document,'scroll',()=>{cancelGesture();cancelPrimary();lastTap=null},{capture:true,passive:true});
@@ -471,7 +485,12 @@ for(const item of s.items){if(selected&&selected!==item.emoji)continue;const row
  life.on(window,'click',event=>{
   releasePickerPress();
   if(suppressClick&&performance.now()<suppressClick.until&&suppressClick.source.contains(event.target)&&event.isTrusted){event.preventDefault();event.stopImmediatePropagation();suppressClick=null;return}
-  const primary=event.target.closest('[data-preview-expand],[data-document-open]');if(event.isTrusted&&primary&&lastTap?.primary===primary&&performance.now()-lastTap.time<250){event.preventDefault();event.stopImmediatePropagation();cancelPrimary();const next={primary,timer:0};delayedPrimary=next;next.timer=life.timeout(()=>{if(delayedPrimary!==next)return;delayedPrimary=null;lastTap=null;if(primary.isConnected&&!primary.disabled)primary.click()},320)}
+  const primary=event.target.closest('[data-preview-expand],[data-document-open]');
+  if(!event.isTrusted||!primary||lastTap?.primary!==primary)return;
+  if(delayedPrimary?.primary===primary||performance.now()-lastTap.time<250){
+   event.preventDefault();event.stopImmediatePropagation();
+   if(delayedPrimary?.primary!==primary)delayPrimary(primary);
+  }
  },{capture:true});
  life.on(document,'visibilitychange',()=>{if(document.hidden){cancelGesture();cancelPrimary();lastTap=null}});
  life.on(document,'keydown',event=>{if(event.key==='Escape'){cancelGesture();cancelPrimary();lastTap=null}});

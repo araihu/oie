@@ -71,3 +71,55 @@ remain visible. Stored message text and Copy original remain unchanged.
 
 Image info in the expanded viewer exposes the original URL, filename and
 available MIME type and size. Opening info does not start a download.
+
+### Single-image viewer
+
+The existing Oiê dialog hosts Goshtoso MediaViewer in host-dialog mode.
+The image panel, viewer script and styles load on demand. The first open
+can display a local thumbnail before the controls arrive. Only validated
+BFF media paths can supply either resolution. The original loads in parallel
+with the controls. MediaViewport decodes it before replacing the preview
+and keeps the reader's zoom and position.
+
+The selected preview belongs to its opening list and source message.
+A replacement fragment can supply the same opener. Removing the item
+dismisses the viewer. A later selection or revision invalidates pending
+decodes. Failed requests leave the preview available for explicit retry.
+Opening image information alone does not request the original.
+
+Touch gestures inside the viewer belong to Goshtoso. In the conversation,
+a single tap still waits for the reaction double-tap interval. Oiê schedules
+image activation on pointer release because touch browsers can omit the
+click immediately after a pull to dismiss.
+
+### Dependency verification
+
+| Upstream change | Commit | Go version pin |
+| --- | --- | --- |
+| [Goshtoso #407](https://github.com/araihu/goshtoso/pull/407) | `1ce8a050ae55039adb4c73bdd2600e38f1a763ef` | `v0.6.6-0.20261231152803-1ce8a050ae55` |
+| [Margo #123](https://github.com/araihu/margo/pull/123) | `8b51ddc658fffbeaec87b590b29ec282661218e3` | `v0.0.37-0.20261231153845-8b51ddc658ff` |
+
+A fresh Go module with `GOWORK=off` resolved both commits without replacements.
+It rendered a host-dialog viewer and a Margo chat message, and passed the
+Goshtoso mediaviewer and mediaviewport tests. The graph retained App Shells
+v0.1.9 and Charts v0.0.5. Move both pins to compatible releases when available.
+
+### Local opening comparison
+
+Five alternating cold Chromium contexts per build, 1280 × 850, same local
+fixture and retained 4800 × 3000 PNG, automatic downloads off. The table
+shows medians. Cold bytes sum encoded response bodies for navigation and
+completed same-origin resources 500 ms after page load. Opening starts at
+programmatic activation, excluding the touch double-tap interval.
+
+| Measurement | Baseline 09b30c9b | Host viewer |
+| --- | ---: | ---: |
+| Cold requests | 39 | 39 |
+| Cold bytes | 761,791 | 763,786 |
+| Viewer asset requests before opening | 0 | 0 |
+| First animation frame with image dimensions | 34.7 ms | 29.3 ms |
+| Original present and decode resolved | 217.4 ms | 129.4 ms |
+
+The first image can now be the thumbnail. Timings depend on host load.
+The browser regression samples timeline and composer geometry and scroll
+offset on every frame during delayed loading, failure, retry and dismissal.
