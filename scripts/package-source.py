@@ -41,7 +41,9 @@ def modules(source):
         yield json.loads(go(source, "mod", "download", "-json", module))
 
     # The generator's templates and runtime are copied into the CLI output.
-    generator = "github.com/araihu/oapi-cli-gen"
+    # Resolve the module from the release tree, including tags before the vanity migration.
+    generator, = go(source / "tools", "list", "-mod=readonly", "-m", "-f",
+                    "{{.Path}}@{{.Version}}", ".../oapi-cli-gen").split()
     yield json.loads(go(source / "tools", "mod", "download", "-json", generator))
 
 
