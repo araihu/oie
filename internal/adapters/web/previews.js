@@ -104,9 +104,14 @@ window.OieRuntime.register('previews', life => {
   const source=hash=>typeof hash==='string' && /^[0-9a-f]{64}$/.test(hash)?'/ui/media/'+hash:'';
   const contexts='#forward-message-preview,#info-shared-results,#shared-content-results,#favorites-results,[data-info-stars],#message-timeline';
   const contextOf=scope=>scope.closest(contexts);
-  const findAll=id=>document.querySelectorAll(`[data-preview-id="${CSS.escape(id)}"]`);
+  let session;
+  function findAll(id){
+    const nodes=[...document.querySelectorAll(`[data-preview-id="${CSS.escape(id)}"]`)];
+    if(session?.active&&id===viewing)nodes.push(session.active);
+    return nodes;
+  }
   const find=id=>[...findAll(id)].find(scope=>contextOf(scope)===viewerOrigin)||findAll(id)[0];
-  const state=element=>window.Alpine?.$data(element);
+  const state=element=>element?.hasAttribute('data-context-preview')?null:window.Alpine?.$data(element);
   const fields=['previewUrl','previewName','previewMime','previewSize','previewTitle','previewDescription','previewSite','previewImage','previewFavicon','previewHost','previewPath','previewFile','previewState','previewDownload','previewStatus','previewRevision'];
   function apply(scope,values) {
     const previousRevision=scope.dataset.previewRevision;
@@ -123,7 +128,8 @@ window.OieRuntime.register('previews', life => {
     if(save){save.disabled=!scope.dataset.previewFile;save.hidden=!scope.dataset.previewFile;}
     syncImageLoad(scope);
     if(scope.dataset.previewKind==='link')syncSharedRefresh(scope);
-    if(viewing===scope.dataset.previewId&&contextOf(scope)===viewerOrigin&&scope.dataset.previewMessage===viewer.dataset.viewerMessageId)updateViewer(scope);
+    if(viewing===scope.dataset.previewId&&scope.dataset.previewMessage===viewer.dataset.viewerMessageId&&
+      (session?.active?session.active===scope:contextOf(scope)===viewerOrigin))updateViewer(scope);
   }
   // Keep the viewer bundle out of cold chat loads. Share in-flight assets
   // across route lifetimes, but allow a failed request to be retried.
@@ -141,6 +147,7 @@ window.OieRuntime.register('previews', life => {
   let selection=null,detailsOnly=false;
   const mediaPath=path=>/^\/ui\/media\/[0-9a-f]{64}$/.test(path)?path:'';
   function currentSource(){
+    if(session?.active)return session.active;
     return [...findAll(viewing)].find(item=>contextOf(item)===viewerOrigin &&
       item.dataset.previewKind==='image' && item.dataset.previewMessage===viewer.dataset.viewerMessageId);
   }
@@ -213,7 +220,13 @@ window.OieRuntime.register('previews', life => {
         // A denied write can leave the encoder promise without a consumer.
         png.catch?.(()=>{});
         await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
-        message=copy.copied;
+        if(selected(item)){
+          viewer.querySelector('[data-viewer-more][aria-expanded=true]')?.click();
+          const outlet=viewer.querySelector('[data-image-toast]');
+          outlet.replaceChildren(viewer.querySelector('[data-image-copied]').content.cloneNode(true));
+          clearTimeout(session.toast);
+          session.toast=life.timeout(()=>outlet.replaceChildren(),2500);
+        }
       }else if(action==='save'){
         // The native chooser accepts only a scoped BFF path. A blob download
         // keeps iOS inside this dialog instead of opening the attachment viewer.
@@ -253,6 +266,7 @@ window.OieRuntime.register('previews', life => {
     selection=next;
     viewport.cancelInteraction?.();
     const showing=viewport.firstElementChild?.getAttribute('src');
+    if(showing&&showing===thumb)viewport.firstElementChild.className='oie-expanded-image';
 
     // Keep the visible preview if the ready revision also replaces its thumbnail.
     const keepPreview=sameItem&&file&&mediaPath(showing);
@@ -269,6 +283,7 @@ window.OieRuntime.register('previews', life => {
       present(item,true);
     };
     function feedback(text,action){
+      next.feedback={text,action};
       if(media.feedback)media.feedback(text,action);
       else{
         const status=media.querySelector('[data-viewer-feedback]');
@@ -294,6 +309,7 @@ window.OieRuntime.register('previews', life => {
       media.setAttribute('data-loaded','');
     }
     viewport.resize();
+    startGallery(media);
     if(!file){
       const failed=next.error||p.previewDownload==='failed'&&!downloading.has(viewing);
       if(detailsOnly)feedback(thumb?'':labels.notDownloaded);
@@ -322,16 +338,20 @@ window.OieRuntime.register('previews', life => {
   }
   // Live fragments can replace the opener without changing the preview ID.
   const sourceChanges=new MutationObserver(()=>{
-    if(!selection||selection.scope.isConnected)return;
-    if(!viewerOrigin?.isConnected){
+    if(!selection)return;
+    if(viewerOrigin&&!viewerOrigin.isConnected){
       viewerOrigin=viewerOrigin?.id?document.getElementById(viewerOrigin.id):document.querySelector('[data-info-stars]');
     }
+    if(session?.active||selection.scope.isConnected)return;
     const item=currentSource();
-    if(!item){dialog.close();return;}
+    if(!item){
+      if(!session?.supported)dialog.close();
+      return;
+    }
     selection.scope=item;
     updateViewer(item);
   });
-  life.cleanup(()=>{sourceChanges.disconnect();releaseSelection();});
+  life.cleanup(()=>{sourceChanges.disconnect();endSession();releaseSelection();});
 
   function updateViewer(scope) {
     if(!viewer)return;const data=state(viewer);if(!data)return;
@@ -339,15 +359,16 @@ window.OieRuntime.register('previews', life => {
     viewer.dataset.viewerMessageId=scope.dataset.previewMessage || '';
     document.dispatchEvent(new CustomEvent('oie:viewer-source',{detail:{messageId:viewer.dataset.viewerMessageId}}));
     const identity=viewer.querySelector('[data-viewer-identity]');
-    const sourceId=(contextOf(scope)?.id||'details')+':'+viewer.dataset.viewerMessageId;
+    const sourceId=(viewerOrigin?.id||'details')+':'+viewer.dataset.viewerMessageId;
     if(identity){
       const row=document.querySelector(`[data-message-id="${CSS.escape(viewer.dataset.viewerMessageId)}"]`);
-      const template=(scope.closest('[data-shared-item],[data-favorite-source],[data-forward-preview]')||row)?.querySelector('[data-viewer-source]');
+      const template=(scope.closest('[data-context-preview],[data-shared-item],[data-favorite-source],[data-forward-preview]')||row)?.querySelector('[data-viewer-source]');
       data.viewerTarget=template?.dataset.viewerHref||'';
-      if(template&&identity.dataset.sourceId!==sourceId){
+      if(template&&(identity.dataset.sourceId!==sourceId||identity.dataset.revision!==scope.dataset.previewRevision)){
         const replace=()=>{for(const child of identity.children)window.Alpine?.destroyTree(child);identity.replaceChildren(template.content.cloneNode(true));for(const child of identity.children)window.Alpine?.initTree(child);};
         if(window.Alpine?.mutateDom)window.Alpine.mutateDom(replace);else replace();
         identity.dataset.sourceId=sourceId;
+        identity.dataset.revision=scope.dataset.previewRevision;
         window.OieTime.localize(identity);
       }
     }
@@ -357,6 +378,62 @@ window.OieRuntime.register('previews', life => {
     const size=Number(scope.dataset.previewSize);
     data.viewerSize=scope.dataset.previewSize && Number.isFinite(size)?new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit:'byte',unitDisplay:'long'}).format(size):'';
   }
+  function endSession(){
+    if(!session)return;
+    session.controller.abort();
+    clearTimeout(session.toast);
+    session=null;
+    viewer.querySelector('[data-image-toast]').replaceChildren();
+    viewer.querySelector('[data-gallery-error]').hidden=true;
+    const media=viewer.querySelector('gs-media-viewer');
+    delete media.dataset.selected;
+    media.setItems?.([],{hasPrevious:false,hasNext:false});
+    media.removeAttribute('data-gallery');
+  }
+  function choose(scope){
+    viewing=scope.dataset.previewId;
+    if(!detailsOnly){
+      if(scope.dataset.previewFile||['queued','downloading'].includes(scope.dataset.previewDownload))registerOriginal(scope);
+      else download(scope);
+    }
+    updateViewer(scope);
+  }
+  function startGallery(media){
+    const owner=session;
+    if(!owner?.supported||owner.started||!media.gallery)return;
+    owner.started=true;
+    const active=()=>session===owner&&!owner.controller.signal.aborted;
+    import('/ui/image-gallery.js').then(({openGallery})=>{
+      if(!active())return;
+      openGallery({life,media,source:owner.source,signal:owner.controller.signal,placeholder:owner.placeholder,
+        select(scope){
+          if(!active())return;
+          media.reset();
+          viewer.querySelector('[data-image-toast]').replaceChildren();
+          owner.active=scope;
+          choose(scope);
+        },
+        refresh(scope){
+          if(!active()||viewing!==scope.dataset.previewId)return;
+          owner.active=scope;
+          selection.scope=scope;
+          updateViewer(scope);
+          const message=selection.feedback;
+          if(message)media.feedback(message.text,message.action);
+        },
+        removed(){if(active())dialog.close();},
+      });
+    }).catch(()=>{
+      if(!active())return;
+      owner.started=false;
+      const error=media.querySelector('[data-gallery-error]');
+      error.hidden=false;
+      error.querySelector('button').addEventListener('click',()=>{
+        error.hidden=true;
+        startGallery(media);
+      },{once:true,signal:owner.controller.signal});
+    });
+  }
   function expand(scope,fromMenu=false,info=false) {
     if(!dialog||!viewer){
       window.OieNavigation.openRemote('image',()=>{
@@ -365,16 +442,23 @@ window.OieRuntime.register('previews', life => {
       return;
     }
     window.OieRuntime.mountRegion('image');
-    viewing=scope.dataset.previewId;
+    endSession();
     menuOpener=fromMenu;
     viewerOrigin=contextOf(scope);
     detailsOnly=info;
     state(viewer).viewerActive=true;
-    if(!info){
-      if(scope.dataset.previewFile||['queued','downloading'].includes(scope.dataset.previewDownload))registerOriginal(scope);
-      else download(scope);
-    }
-    updateViewer(scope);
+    const media=viewer.querySelector('gs-media-viewer');
+    const supported=!info&&document.getElementById('oie-app')?.dataset.imageContext==='true';
+    const placeholder=media.dataset.placeholder??=JSON.parse(media.dataset.items)[0].src;
+    session={source:scope,supported,placeholder,controller:new AbortController()};
+    media.removeAttribute('data-gallery');
+    media.removeAttribute('data-partial');
+    media.dataset.selected=scope.dataset.previewId;
+    const initial=[{key:scope.dataset.previewId,src:scope.dataset.previewImage||placeholder}];
+    media.dataset.items=JSON.stringify(initial);
+    media.setItems?.(initial,{hasPrevious:false,hasNext:false});
+    media.reset?.();
+    choose(scope);
     sourceChanges.observe(document.body,{childList:true,subtree:true});
     window.dispatchEvent(new CustomEvent('modal:open',{detail:{id:'oie-image-viewer'}}));
     if(info)life.timeout(()=>{if(dialog.open&&detailsOnly)viewer.querySelector('[data-viewer-info]')?.click();},40);
@@ -392,7 +476,9 @@ window.OieRuntime.register('previews', life => {
     sourceChanges.disconnect();
     releaseSelection();
     viewer.querySelector('gs-media-viewport').replaceChildren();
-    const previous=viewing,origin=viewerOrigin,message=viewer.dataset.viewerMessageId;viewing='';
+    const previous=session?.source.dataset.previewId,origin=viewerOrigin,message=session?.source.dataset.previewMessage;
+    endSession();
+    viewing='';
     if(state(viewer))state(viewer).viewerActive=false;
     // A new message may replace the timeline while the dialog is open. Restore
     // focus to the equivalent surviving action instead of a detached opener.
@@ -533,7 +619,7 @@ window.OieRuntime.register('previews', life => {
     }
     trackImages();
     const scope=viewing&&find(viewing);
-    if(scope&&contextOf(scope)===viewerOrigin)updateViewer(scope);
+    if(!session?.active&&scope&&contextOf(scope)===viewerOrigin)updateViewer(scope);
   });
   // Catalog Save shares the image ensure pipeline, including queued originals.
   // Targeted status reads also cover items beyond the refreshed gallery page.

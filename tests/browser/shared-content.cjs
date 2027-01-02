@@ -25,17 +25,22 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
  const emit=(type='message.preview_changed',data={})=>{state.seq++;for(const stream of streams)stream.write(`id: ${engine}:${state.seq}\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`)};
  const currentStar=messageId=>state.stars.get(messageId)||{messageId,accountId:items.find(i=>i.message.id===messageId)?.message.accountId||alpha,conversationId:items.find(i=>i.message.id===messageId)?.message.conversationId||chatA,starred:false,revisionId:null,updatedAt:null};
  const api=http.createServer(async(req,res)=>{const u=new URL(req.url,'http://fixture');res.setHeader('Content-Type','application/json');const send=(code,data)=>{res.statusCode=code;res.end(JSON.stringify(data))};
+  if (state.galleryItems && req.method==='POST'){
+   const match=state.galleryItems.find(i=>u.pathname==='/api/v1/previews/'+i.preview.id+'/download');
+   if(match)return send(200,match.preview);
+  }
   const preview=items.find(i=>i.preview&&u.pathname===`/api/v1/previews/${i.preview.id}/download`);
   if(preview?.preview.downloadState==='ready'&&req.method==='POST')return send(200,preview.preview);
   if(preview&&req.method==='POST'){state.downloads.set(preview.id,(state.downloads.get(preview.id)||0)+1);Object.assign(preview.preview,{downloadState:'ready',imageHash:hash,fileHash:hash,fileMimeType:'image/png',fileSize:image.length,revisionId:id(900+state.seq)});send(200,preview.preview);emit();return}
   const starPath=u.pathname.match(/^\/api\/v1\/messages\/([^/]+)\/star$/);
   if(starPath){if(req.method==='PUT'){let text='';for await(const chunk of req)text+=chunk;const body=JSON.parse(text),value={...currentStar(starPath[1]),starred:body.starred,revisionId:id(2000+state.starEffects),updatedAt:'2026-11-08T12:00:00Z'};state.stars.set(starPath[1],value);state.starEffects++;send(200,value);emit('message.star_changed',{star:value});return}return send(200,currentStar(starPath[1]))}
   if(req.method!=='GET'){state.unexpectedWrites++;return send(500,{status:500})}
-  if(u.pathname==='/api/v1/engine')return send(200,{id:engine,role:'hosted',apiVersion:'0.10.0',eventCursor:engine+':'+state.seq});
+  if(u.pathname==='/api/v1/engine')return send(200,{id:engine,role:'hosted',apiVersion:state.gallery?'0.49.0':'0.10.0',eventCursor:engine+':'+state.seq});
   if(u.pathname==='/api/v1/accounts')return send(200,{items:accounts});
   if(u.pathname.endsWith('/connection'))return send(200,{accountId:u.pathname.includes(beta)?beta:alpha,state:'connected',updatedAt:'2026-11-08T12:00:00Z'});
   if(u.pathname.endsWith('/history'))return send(200,{accountId:alpha,state:'complete',retainedMessages:600,conversations:2,updatedAt:'2026-11-08T12:00:00Z'});
   if(u.pathname.endsWith('/avatars'))return send(200,{items:[]});
+  if(state.gallery&&u.pathname==='/api/v1/shared-content/image-context')return state.gallery(u,send);
   if(u.pathname==='/api/v1/shared-content'){
    const held=state.heldCatalog;if(held&&u.searchParams.get('type')===held.type){held.started();await held.wait}
    const type=u.searchParams.get('type'),limit=['video','audio'].includes(type)?100:50;
@@ -649,6 +654,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
    await navigation.waitFor();
    await compact.close();
   }
+  await require('./fixtures/image-gallery.cjs')({browser,base,engine,items,state,id,hash,image,tile,preference,until,emit});
   const artifacts=path.join(__dirname,'artifacts');await fs.mkdir(artifacts,{recursive:true});
   for(const width of [390,1440])for(const theme of ['goshtoso','minimal'])for(const mode of ['light','dark'])for(const locale of ['en','pt-BR']){
    const ctx=await browser.newContext({viewport:{width,height:1000},locale,timezoneId:'America/Sao_Paulo',hasTouch:width===390});await watch(ctx);await ctx.addInitScript(key=>{if(location.origin!=='null')localStorage.setItem(key,'false')},preference);const p=await ctx.newPage();const q=new URLSearchParams(query);q.set('lang',locale);q.set('theme',mode);await p.goto(base+'/?'+q);await p.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.equal(await p.locator('#conversation-list').count(),0);

@@ -241,6 +241,7 @@ var uiAssets = map[string]*browserAsset{
 	"/ui/conversation-search.css":     uiAsset("text/css", conversationSearchStylesheet),
 	"/ui/conversation-preferences.js": uiAsset("text/javascript", conversationPreferencesScript),
 	"/ui/formatting.js":               uiAsset("text/javascript", formattingScript),
+	"/ui/image-gallery.js":            uiAsset("text/javascript", imageGalleryScript),
 	"/ui/previews.js":                 uiAsset("text/javascript", previewsScript),
 	"/ui/app.css":                     uiAsset("text/css", stylesheet),
 	"/ui/chat-pattern.svg":            uiAsset("image/svg+xml", chatPattern),

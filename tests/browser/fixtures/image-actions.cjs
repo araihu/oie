@@ -80,8 +80,10 @@ module.exports = async function checkImageActions({browser, url, scope, photo, g
     await action('share').tap();
     await status('Could not share the image. Try saving the original.');
     await action('copy').tap();
-    await status('Image copied.');
+    await viewer.getByRole('alert').filter({hasText:'Image copied.'}).waitFor();
     assert.deepEqual(await page.evaluate(() => actions.copied[0]),[...original]);
+    await action('copy').waitFor({state:'hidden'});
+    await menu.tap();
     await page.evaluate(() => { actions.denyCopy = true; });
     await action('copy').tap();
     await status('Could not copy the image. Try saving the original.');
@@ -114,9 +116,10 @@ module.exports = async function checkImageActions({browser, url, scope, photo, g
     await page.waitForFunction(() => actions.shared.length === 4);
     assert.deepEqual(await page.evaluate(() => actions.shared.at(-1).bytes),[...animated]);
     await action('copy').tap();
-    await status('Image copied.');
+    await viewer.getByRole('alert').filter({hasText:'Image copied.'}).waitFor();
     assert.deepEqual(await page.evaluate(() => actions.copied.at(-1).slice(0,8)),[...original.slice(0,8)]);
-    await close();
+    await viewer.locator('[data-viewer-action=close]').tap();
+    await viewer.waitFor({state:'hidden'});
 
     assert.deepEqual(errors,[]);
   } finally {

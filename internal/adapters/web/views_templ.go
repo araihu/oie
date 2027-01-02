@@ -1267,7 +1267,7 @@ func appFragment(v view) templ.Component {
 
 func appRouteAttrs(v view) templ.Attributes {
 	return templ.Attributes{
-		"data-shared-account": v.AccountFilter, "data-route-error": v.Text.NavFailed, "data-route-locale": v.Locale, "data-route-theme": v.Theme, "data-csrf": v.CSRF,
+		"data-image-context": strconv.FormatBool(v.ImageContextSupported), "data-shared-account": v.AccountFilter, "data-route-error": v.Text.NavFailed, "data-route-locale": v.Locale, "data-route-theme": v.Theme, "data-csrf": v.CSRF,
 		"data-open-drawer": v.initialDrawer(), "data-engine-id": v.EngineID, "data-event-cursor": v.EventCursor, "data-conversation-id": v.ChatID, "data-account-id": selectedAccountID(v),
 		"data-first-unread": v.FirstUnread, "data-focus-message": v.FocusMessage, "data-context-newer": strconv.FormatBool(v.ContextHasNewer), "data-context-missing": strconv.FormatBool(v.ContextMissing), "data-mock": strconv.FormatBool(v.Preview),
 	}
