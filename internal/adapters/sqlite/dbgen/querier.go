@@ -128,6 +128,12 @@ type Querier interface {
 	HasMessageRead(ctx context.Context, canonicalID string) (bool, error)
 	HasOwnTransmissionEvidence(ctx context.Context, arg HasOwnTransmissionEvidenceParams) (int64, error)
 	HasRecoveredSendReceipt(ctx context.Context, operationID string) (bool, error)
+	// A visible preview can precede the local reference index. Withdrawal
+	// and removal, in contrast, must not yield a pending anchor.
+	ImageContextAnchor(ctx context.Context, arg ImageContextAnchorParams) (ImageContextAnchorRow, error)
+	ImageContextProgress(ctx context.Context, arg ImageContextProgressParams) (ImageContextProgressRow, error)
+	// Two independent range seeks. Only hydrate the bounded union.
+	ImageContextWindow(ctx context.Context, arg ImageContextWindowParams) ([]ImageContextWindowRow, error)
 	ImagePreviewStillUsesHash(ctx context.Context, hash string) (bool, error)
 	InsertAccount(ctx context.Context, arg InsertAccountParams) error
 	InsertAccountRevision(ctx context.Context, arg InsertAccountRevisionParams) error
