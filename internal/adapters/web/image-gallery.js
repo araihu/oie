@@ -5,7 +5,7 @@ export function openGallery({life, media, source, signal, select, refresh, remov
   const engineId=document.body.dataset.engineId;
   const error=media.querySelector('[data-gallery-error]');
   let windowItems=[],older=false,newer=false,partial=false,request,timer,edge;
-  let delay=800;
+  let delay=800,due=0;
   const current=()=>!signal.aborted&&engineId===document.body.dataset.engineId;
   const key=node=>node.dataset.previewId;
   const item=node=>{
@@ -15,7 +15,11 @@ export function openGallery({life, media, source, signal, select, refresh, remov
       alt:p.previewTitle||p.previewName||media.getAttribute('aria-label'),caption:p.caption};
   };
   function schedule(ms){
+    // A burst of messages must not postpone a pending refresh indefinitely.
+    const next=performance.now()+ms;
+    if(due&&due<=next)return;
     clearTimeout(timer);
+    due=next;
     timer=setTimeout(reload,ms);
   }
   async function read(direction,previewId,abort){
@@ -39,8 +43,9 @@ export function openGallery({life, media, source, signal, select, refresh, remov
   }
   async function reload(){
     if(!current()||!media.gallery)return;
-    if(edge&&!edge.aborted){schedule(500);return;}
-    request?.abort();
+    clearTimeout(timer);
+    due=0;
+    if((request&&!request.signal.aborted)||(edge&&!edge.aborted)){schedule(250);return;}
     const controller=request=new AbortController();
     const selected=media.selectedKey;
     const active=()=>current()&&request===controller&&!controller.signal.aborted&&selected===media.selectedKey;
@@ -58,17 +63,31 @@ export function openGallery({life, media, source, signal, select, refresh, remov
       }
       const anchor=page.nodes.find(node=>key(node)===selected);
       if(!anchor)throw Error('missing_selection');
+      // Keep focus and manual strip scroll when only message metadata changed.
+      const unchanged=older===page.older&&newer===page.newer&&page.nodes.length===windowItems.length&&
+        page.nodes.every((node,i)=>{
+          const a=item(node),b=item(windowItems[i]);
+          return a.key===b.key&&a.thumbnail===b.thumbnail&&a.caption===b.caption&&a.alt===b.alt;
+        });
       windowItems=page.nodes;
       older=page.older;
       newer=page.newer;
-      render();
+      if(!unchanged)render();
       refresh(anchor);
     }catch{
       if(active())error.hidden=false;
+    }finally{
+      if(request===controller)request=null;
     }
   }
+  function cancelRefresh(){
+    if(!request||request.signal.aborted)return;
+    request.abort();
+    // Replay the invalidation around the new selection, including pending indexing.
+    schedule(150);
+  }
   async function extend({direction,key:cursor,signal:abort}){
-    request?.abort();
+    cancelRefresh();
     edge=abort;
     const before=direction==='previous';
     try{
@@ -93,7 +112,7 @@ export function openGallery({life, media, source, signal, select, refresh, remov
   media.addEventListener('gs-media-select',event=>{
     const index=windowItems.findIndex(node=>key(node)===event.detail.key);
     if(index<0||!current())return;
-    request?.abort();
+    cancelRefresh();
     // Drop the far edge after a page turn. Dropped items remain reachable
     // through the same scoped cursor, with no ever-growing list of images.
     if(windowItems.length>25){
@@ -107,9 +126,22 @@ export function openGallery({life, media, source, signal, select, refresh, remov
   },{signal});
   error.querySelector('button').addEventListener('click',reload,{signal});
   const events=window.OieEvents?.target;
+  function changed({detail}){
+    // Old engines and reconnect notifications can omit scope. Revalidate those.
+    if(detail?.data){
+      try{
+        const event=JSON.parse(detail.data);
+        const scope=event.message||event.preview||event.historyPruned||event.history||event.conversation;
+        const account=scope?.accountId||event.removedAccountId;
+        const conversation=scope?.conversationId||event.conversation?.id;
+        if((account&&account!==accountId)||(conversation&&conversation!==conversationId))return;
+      }catch{}
+    }
+    schedule(150);
+  }
   for(const type of ['message.created','message.updated','message.preview_changed','conversation.history_pruned',
     'conversation.updated','account.removed','account.history_changed','open','history-gap']){
-    events?.addEventListener(type,()=>schedule(150),{signal});
+    events?.addEventListener(type,changed,{signal});
   }
   events?.addEventListener('engine-changed',removed,{signal});
   signal.addEventListener('abort',()=>{

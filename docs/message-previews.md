@@ -112,6 +112,11 @@ Removing a neighbor or replacing the opening list leaves the selection in
 place. Closing cancels pending reads and restores focus to the original
 trigger when available.
 
+The gallery ignores events scoped to other accounts or conversations.
+Unscoped events still trigger a read. Events during an active refresh
+schedule one follow-up read. An unchanged strip keeps its DOM nodes,
+focus and horizontal scroll, even if indexing status changes.
+
 ### Image actions
 
 The star belongs to the source message. Images in the same message share
@@ -163,3 +168,34 @@ programmatic activation, excluding the touch double-tap interval.
 The first image can now be the thumbnail. Timings depend on host load.
 The browser regression samples timeline and composer geometry and scroll
 offset on every frame during delayed loading, failure, retry and dismissal.
+
+### Gallery refresh measurements
+
+Compared with `13100f3e` in two fresh Chromium contexts per build.
+The mobile run used 390 × 844, pt-BR, reduced motion and 4× CPU throttling.
+The desktop run used 1280 × 844 and English. A disposable chat had 15 JPEGs,
+including a 2560 × 3840 portrait and a 4200 × 1400 panorama. Automatic
+downloads were off. Each run opened the newest photo twice, moved back
+three images and forward once per opening, then closed the viewer. It
+included one history gap per opening and three separate preview updates
+for another conversation during the first opening.
+
+| Measurement | Before | Scoped refresh |
+| --- | ---: | ---: |
+| Context requests per run | 7 | 4 |
+| Context transfer, mobile | 252,434 B | 144,248 B |
+| Context transfer, desktop | 252,245 B | 144,140 B |
+| Changes of the first thumbnail node between sampled frames, excluding initial mount | 7 | 2 |
+
+Resource Timing reported 5,145,629 B transferred for ten original reads
+in each run, with at most one active at a time. The thumbnail reads
+overlapped up to eight at a time and came from browser cache. At most one
+original object URL was live. Both closes left zero live URLs and zero
+images in the viewport and strip.
+
+The peak estimated decoded footprint for mounted images was 58.9 MiB.
+Each animation frame counted unique viewport and strip sources at natural
+width × height × four bytes. This estimate excludes decoder buffers, browser
+caches, GPU copies and images still decoding offscreen. It is specific to
+this nine-thumbnail window. Actual device memory pressure still needs
+verification before release.

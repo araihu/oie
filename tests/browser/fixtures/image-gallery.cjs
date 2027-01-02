@@ -19,13 +19,15 @@ module.exports = async function checkGallery({browser, base, engine, items, stat
       fileMimeType:'image/png',fileSize:image.length});
     return value;
   });
-  let pending = true, fail = 'around', removed = '', foreign = false;
+  let pending = true, fail = 'around', removed = '', foreign = false, hold;
   const reads = [], downloads = [], originals = [], errors = [];
   state.galleryItems=rows;
-  state.gallery = (u,send) => {
+  state.gallery = async (u,send) => {
     const q = Object.fromEntries(u.searchParams);
     const at = rows.findIndex(row=>row.preview.id===q.previewId), limit=Number(q.limit);
     reads.push(q);
+    const indexing=hold||pending?'pending':'complete';
+    if (hold) await hold;
     if (fail===q.direction) { fail=''; return send(503,{status:503}); }
     if (at<0 || q.previewId===removed) return send(404,{status:404,title:'Not found',code:'not_found'});
     const lo=q.direction==='newer'?at+1:Math.max(0,at-limit);
@@ -39,7 +41,7 @@ module.exports = async function checkGallery({browser, base, engine, items, stat
     }
     if (foreign) page[0]=items[3];
     return send(200,{items:page,hasOlder:lo>0&&q.direction!=='newer',hasNewer:hi<rows.length&&q.direction!=='older',
-      indexing:{state:pending?'pending':'complete',indexedMessages:pending?50:60,totalMessages:60}});
+      indexing:{state:indexing,indexedMessages:indexing==='pending'?50:60,totalMessages:60}});
   };
   const ctx = await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
   await ctx.addInitScript(key=>localStorage.setItem(key,'false'),preference);
@@ -73,8 +75,35 @@ module.exports = async function checkGallery({browser, base, engine, items, stat
     await until(()=>originals.length>0,'original request');
     assert.deepEqual(downloads,[origin.preview.id]);
     assert.equal(originals.length,1);
+    const originalThumb=await thumb(origin).elementHandle();
     pending=false;
     await until(()=>media.evaluate(el=>!el.hasAttribute("data-partial")),"index complete");
+    assert(await originalThumb.evaluate(el=>el.isConnected),'index status alone keeps the strip');
+    const before=reads.length;
+    await page.evaluate(({accountId,conversationId})=>{
+      const send=(type,value)=>window.OieEvents.target.dispatchEvent(
+        new CustomEvent(type,{detail:{data:JSON.stringify(value)}}));
+      send('message.preview_changed',{preview:{accountId,conversationId}});
+      send('conversation.history_pruned',{historyPruned:{conversationId}});
+      send('account.history_changed',{history:{accountId:conversationId}});
+    },{accountId:owner.accountId,conversationId:items[3].message.conversationId});
+    await page.waitForTimeout(350);
+    assert.equal(reads.length,before,'other accounts and conversations do not refresh this gallery');
+
+    // One in-flight read and one catch-up read for a burst of live events.
+    let release;
+    hold=new Promise(resolve=>{release=resolve});
+    await signal();
+    await until(()=>reads.length===before+1,'started revalidation');
+    await signal();
+    await signal();
+    await page.waitForTimeout(350);
+    assert.equal(reads.length,before+1,'no parallel or superseded reads');
+    hold=null;
+    release();
+    await until(()=>reads.length===before+2,'caught up after pending read');
+    await until(()=>media.evaluate(el=>!el.hasAttribute('data-partial')),'catch-up read finished');
+    assert(await originalThumb.evaluate(el=>el.isConnected),'stable keys retain thumbnail nodes');
     await viewport.focus();
     await page.keyboard.press('ArrowRight');
     await selected(rows[23]);
@@ -125,8 +154,13 @@ module.exports = async function checkGallery({browser, base, engine, items, stat
     arrival.preview.id=id(9902);
     arrival.url=arrival.preview.url='https://files.example.test/new.png';
     rows.splice(21,0,arrival);
-    emit('message.created',arrival.message);
+    await viewport.focus();
+    await page.keyboard.press('+');
+    const scale=await viewport.evaluate(el=>el.scale);
+    assert(scale>1);
+    emit('message.created',{message:arrival.message});
     await thumb(arrival).waitFor();
+    assert.equal(await viewport.evaluate(el=>el.scale),scale,'arrival preserves zoom');
     await selected(active);
     // Removal of an opener or other neighbor must not dismiss the active image.
     removed=origin.preview.id;
