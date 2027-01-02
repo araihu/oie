@@ -216,6 +216,7 @@ type view struct {
 	ConversationFiltersSupported   bool
 	navigationPage                 *engineapi.MessagePage
 	PagePresentationSupported      bool
+	ImageContextSupported          bool
 	UnreadTotalsSupported          bool
 	ScheduledDestinationsSupported bool
 	RefreshUnchanged               bool
@@ -749,6 +750,11 @@ type copy struct {
 	AccountExists, EngineChanged, LiveConnecting, LiveReady, LiveRetry                                                                                                   string
 	QueueHelp, DraftStorageUnavailable, DraftLocked, MessageUnavailable                                                                                                  string
 	MediaUnavailable, NativeError, NewerHistory, ShowPassword, ChooseOption                                                                                              string
+	ImagePrevious, ImageNext, ImageThumbnails, ImagePageError, ImageContextError                                                                                         string
+	ImageShare, ImageCopy, ImageCopied, ImageCopyFailed, ImagePreparing                                                                                                  string
+	ImageShareFailed, ImageShareCancelled, ImageSaveCancelled, ImageSaved, ImageSaveStarted                                                                              string
+	ImageFullscreen, ImageExitFullscreen, ImageTools, ImageZoomLevel, ImageFit, ImageWidth, ImageHeight                                                                  string
+	ImageActual, ImageLeft, ImageRight, ImageUp, ImageDown, ImageControlsFailed                                                                                          string
 	PreviewLoading, PreviewUnavailable, LoadImage, LoadingImage, OpenImage, ImageView, ImageDownloadFailed, ImageTooLarge, ImageBlocked, ImageUnsupported, ImageNotFound string
 	UnknownOriginal, OriginalUnavailable, JumpToLatest                                                                                                                   string
 	MessageActions, ImageActions, SaveOriginalImage                                                                                                                      string
@@ -794,6 +800,9 @@ func loadCatalogs() (map[string]copy, error) {
 	}
 	return out, nil
 }
+
+//go:embed image-gallery.js
+var imageGalleryScript []byte
 
 //go:embed previews.js
 var previewsScript []byte
@@ -997,6 +1006,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(r.URL.Path, "/ui/api/v1/conversations/") && strings.HasSuffix(r.URL.Path, "/read-state") {
 		s.readState(w, r)
+		return
+	}
+	if r.URL.Path == "/ui/image-context" {
+		s.imageContext(w, r)
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/ui/api/v1/previews/") {
@@ -1261,6 +1274,7 @@ func (s *Server) load(ctx context.Context, r *http.Request, v *view) {
 	v.EngineID = engine.JSON200.Id
 	v.ReadReceiptsSupported = supportsReadReceipts(engine.JSON200.ApiVersion)
 	v.PagePresentationSupported = supportsEngineMinor(engine.JSON200.ApiVersion, 40)
+	v.ImageContextSupported = supportsEngineMinor(engine.JSON200.ApiVersion, 49)
 	v.UnreadTotalsSupported = supportsEngineMinor(engine.JSON200.ApiVersion, 41)
 	v.ScheduledDestinationsSupported = supportsEngineMinor(engine.JSON200.ApiVersion, 42)
 	v.EventCursor = engine.JSON200.EventCursor

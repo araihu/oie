@@ -25,17 +25,22 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
  const emit=(type='message.preview_changed',data={})=>{state.seq++;for(const stream of streams)stream.write(`id: ${engine}:${state.seq}\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`)};
  const currentStar=messageId=>state.stars.get(messageId)||{messageId,accountId:items.find(i=>i.message.id===messageId)?.message.accountId||alpha,conversationId:items.find(i=>i.message.id===messageId)?.message.conversationId||chatA,starred:false,revisionId:null,updatedAt:null};
  const api=http.createServer(async(req,res)=>{const u=new URL(req.url,'http://fixture');res.setHeader('Content-Type','application/json');const send=(code,data)=>{res.statusCode=code;res.end(JSON.stringify(data))};
+  if (state.galleryItems && req.method==='POST'){
+   const match=state.galleryItems.find(i=>u.pathname==='/api/v1/previews/'+i.preview.id+'/download');
+   if(match)return send(200,match.preview);
+  }
   const preview=items.find(i=>i.preview&&u.pathname===`/api/v1/previews/${i.preview.id}/download`);
   if(preview?.preview.downloadState==='ready'&&req.method==='POST')return send(200,preview.preview);
   if(preview&&req.method==='POST'){state.downloads.set(preview.id,(state.downloads.get(preview.id)||0)+1);Object.assign(preview.preview,{downloadState:'ready',imageHash:hash,fileHash:hash,fileMimeType:'image/png',fileSize:image.length,revisionId:id(900+state.seq)});send(200,preview.preview);emit();return}
   const starPath=u.pathname.match(/^\/api\/v1\/messages\/([^/]+)\/star$/);
   if(starPath){if(req.method==='PUT'){let text='';for await(const chunk of req)text+=chunk;const body=JSON.parse(text),value={...currentStar(starPath[1]),starred:body.starred,revisionId:id(2000+state.starEffects),updatedAt:'2026-11-08T12:00:00Z'};state.stars.set(starPath[1],value);state.starEffects++;send(200,value);emit('message.star_changed',{star:value});return}return send(200,currentStar(starPath[1]))}
   if(req.method!=='GET'){state.unexpectedWrites++;return send(500,{status:500})}
-  if(u.pathname==='/api/v1/engine')return send(200,{id:engine,role:'hosted',apiVersion:'0.10.0',eventCursor:engine+':'+state.seq});
+  if(u.pathname==='/api/v1/engine')return send(200,{id:engine,role:'hosted',apiVersion:state.gallery?'0.49.0':'0.10.0',eventCursor:engine+':'+state.seq});
   if(u.pathname==='/api/v1/accounts')return send(200,{items:accounts});
   if(u.pathname.endsWith('/connection'))return send(200,{accountId:u.pathname.includes(beta)?beta:alpha,state:'connected',updatedAt:'2026-11-08T12:00:00Z'});
   if(u.pathname.endsWith('/history'))return send(200,{accountId:alpha,state:'complete',retainedMessages:600,conversations:2,updatedAt:'2026-11-08T12:00:00Z'});
   if(u.pathname.endsWith('/avatars'))return send(200,{items:[]});
+  if(state.gallery&&u.pathname==='/api/v1/shared-content/image-context')return state.gallery(u,send);
   if(u.pathname==='/api/v1/shared-content'){
    const held=state.heldCatalog;if(held&&u.searchParams.get('type')===held.type){held.started();await held.wait}
    const type=u.searchParams.get('type'),limit=['video','audio'].includes(type)?100:50;
@@ -168,8 +173,9 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
       await page.emulateMedia({reducedMotion:'reduce'});
       await waitForSource(hash);
       await sticker.locator('[data-preview-expand]').first().click();
-      await until(()=>page.locator('#oie-image-viewer .oie-expanded-image').evaluate((img,hash)=>
-       img.complete && img.naturalWidth>0 && img.currentSrc.endsWith(hash+'?original=1'),gifHash),'explicit GIF playback');
+      const opened=page.locator('#oie-image-viewer .oie-expanded-image');
+      await until(()=>opened.evaluate(img=>img.complete&&img.naturalWidth>0&&img.currentSrc.startsWith('blob:')),'explicit GIF playback');
+      assert.deepEqual(await opened.evaluate(async img=>Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer()))),[...animated]);
      } finally { await context.close(); }
     }
    } finally { items.splice(0,2,...originals); }
@@ -442,7 +448,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   await until(async()=>await viewerStar.getAttribute('aria-pressed')==='true','source star current');
   assert.equal(state.starEffects,1);
   assert.equal(state.stars.get(items[0].message.id).conversationId,chatA);
-  await page.locator('[data-viewer-close]').click();
+  await page.locator('#oie-image-viewer [data-viewer-action=close]').click();
   await tile(page,0).locator('[data-shared-menu-trigger]').click();
   assert.equal(await tile(page,0).getByRole('menuitem',{name:'Load image',exact:true}).count(),0);
   await page.keyboard.press('Escape');
@@ -453,7 +459,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   await until(async()=>await viewerStar.getAttribute('aria-pressed')==='true','same source second image');
   assert.equal(await page.locator('.oie-viewer-sender strong').textContent(),'Bob');
   assert.equal(state.starEffects,1);
-  await page.locator('[data-viewer-close]').click();
+  await page.locator('#oie-image-viewer [data-viewer-action=close]').click();
   findings.push('Full main pane aggregates50 refs across chats/accounts; local month grouping respects device timezone; duplicate IDs0; auto opt-out sends nothing until explicit request;2 images share one source identity and Star without duplicate effects');
   const audioSource=url=>url.pathname===`/ui/shared-content/${items[54].id}/content`;
   const heldAudio=await holdFirstPage(page,audioSource);
@@ -600,6 +606,13 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
   findings.push('Stable older-page cursor, category reset, Unicode metadata search and account filter retain URL context; links remain literal, documents retain their previews, audio cards play in place with stable geometry, and video controls have no source or body requests before explicit Play');
   await page.goto(base+'/?'+query);await page.locator('#shared-search').focus();await page.locator('#shared-content-scroll').evaluate(el=>el.scrollTop=800);const before=await page.locator('[data-shared-item]').evaluateAll(items=>{const top=document.querySelector('#shared-content-scroll').getBoundingClientRect().top,item=items.find(item=>item.getBoundingClientRect().bottom>top);return{id:item.dataset.sharedItem,top:item.getBoundingClientRect().top}});state.pending=false;emit('account.history_changed');await until(async()=>await page.locator('[data-shared-indexing]').count()===0,'local index completion');assert(await page.locator('#shared-search').evaluate(el=>document.activeElement===el));assert(Math.abs((await page.locator(`[data-shared-item="${before.id}"]`).boundingBox()).y-before.top)<3,'index completion moved visible reference');
   await tile(page,0).locator('[data-shared-menu-trigger]').click();const sourceAction=tile(page,0).getByRole('menuitem',{name:'Go to message',exact:true});const source=new URL(await sourceAction.getAttribute('href'),base);assert.equal(source.searchParams.get('chat'),chatA);assert.equal(source.searchParams.get('message'),items[0].message.id);assert.equal(source.searchParams.get('section'),'chats');await sourceAction.click();await until(async()=>await page.locator('[data-message-id="'+items[0].message.id+'"]').evaluate(el=>document.activeElement===el),'source context focus');assert.equal(await page.locator('#message-composer').inputValue(),draft);await page.locator('[data-message-menu-trigger="'+items[0].message.id+'"]').click();await page.locator('#copy-message-'+items[0].message.id).click();await until(async()=>await page.evaluate(()=>copied.length)===1,'original copied');assert.equal(await page.evaluate(()=>copied[0]),items[0].message.originalText);
+  await page.goto(base+'/?'+query);
+  await tile(page,0).locator('[data-preview-expand]').first().click();
+  await page.locator('#oie-image-viewer [data-viewer-more]').click();
+  await page.locator('#oie-image-viewer [data-image-action=source]').click();
+  await page.locator('#oie-image-viewer').waitFor({state:'hidden'});
+  await until(()=>page.url()===source.href,'canonical message URL from viewer');
+  await until(()=>page.locator('[data-message-id="'+items[0].message.id+'"]').evaluate(el=>document.activeElement===el),'viewer source focus');
   for(const mode of ['unavailable','foreign']){state.mode=mode;await page.goto(base+'/?'+query);assert(await page.locator('[data-shared-retry]').isVisible());assert.equal(await page.locator('[data-shared-item]').count(),0);state.mode='normal';await page.locator('[data-shared-retry]').click();await until(async()=>await page.locator('[data-shared-item]').count()===50,'retried gallery ready');assert.equal(await page.locator('[data-shared-item]').count(),50)}await page.goto(base+'/?'+query+'&contentCursor=invalid');assert((await page.locator('#shared-content-status').textContent()).includes('no longer available'));await Promise.all([page.waitForURL(url=>!url.searchParams.has('contentCursor')),page.getByRole('link',{name:'Show newest items'}).click()]);await until(async()=>await page.locator('[data-shared-item]').count()===50,'newest gallery ready');assert.equal(new URL(page.url()).searchParams.get('contentCursor'),null);await context.close();
   findings.push('Index/SSE refresh preserves search focus and scroll; Go to message clears gallery mode and focuses retained source with draft and exact CRLF/Unicode copy; error/foreign/stale-cursor recovery stays in shell');
   const automatic=await browser.newContext({viewport:{width:1440,height:1000},locale:'en'});await watch(automatic);const auto=await automatic.newPage();await auto.goto(base+'/?'+query);await until(()=>state.downloads.size>2,'visible default auto image download');await auto.waitForTimeout(600);assert.equal(state.downloads.has(items[49].id),false);assert(state.downloads.size<50);await automatic.close();
@@ -641,6 +654,7 @@ const id=n=>'019a5df0-0000-7000-8000-'+String(n).padStart(12,'0');
    await navigation.waitFor();
    await compact.close();
   }
+  await require('./fixtures/image-gallery.cjs')({browser,base,engine,items,state,id,hash,image,tile,preference,until,emit});
   const artifacts=path.join(__dirname,'artifacts');await fs.mkdir(artifacts,{recursive:true});
   for(const width of [390,1440])for(const theme of ['goshtoso','minimal'])for(const mode of ['light','dark'])for(const locale of ['en','pt-BR']){
    const ctx=await browser.newContext({viewport:{width,height:1000},locale,timezoneId:'America/Sao_Paulo',hasTouch:width===390});await watch(ctx);await ctx.addInitScript(key=>{if(location.origin!=='null')localStorage.setItem(key,'false')},preference);const p=await ctx.newPage();const q=new URLSearchParams(query);q.set('lang',locale);q.set('theme',mode);await p.goto(base+'/?'+q);await p.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.equal(await p.locator('#conversation-list').count(),0);

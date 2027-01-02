@@ -51,3 +51,16 @@ type SharedContentQuery struct {
 	IncludeMessageStars       bool
 	IncludeRetracted          bool
 }
+
+// ImageContextQuery uses the selected preview (or an edge preview for
+// directional reads) as a scoped cursor. Positions never come from the client.
+type ImageContextQuery struct {
+	EngineID, AccountID, ConversationID, PreviewID ID
+	Direction                                      string
+	Limit                                          int
+}
+type ImageContext struct {
+	Items              []SharedContentItem
+	Indexing           SharedContentIndex
+	HasOlder, HasNewer bool
+}

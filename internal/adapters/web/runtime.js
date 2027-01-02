@@ -6,6 +6,56 @@
   window.OieHostedSession?.observe(response);
   return response;
  }
+ function responseFilename(response, fallback) {
+  const disposition = response.headers.get('Content-Disposition') || '';
+  let filename = fallback;
+  for (const match of disposition.matchAll(/;\s*([^\s=;]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;]*))/g)) {
+   const key = match[1].toLowerCase();
+   if (key !== 'filename' && key !== 'filename*') continue;
+   let value = match[2]?.replace(/\\(.)/g, '$1') ?? match[3].trim();
+   if (key === 'filename*') {
+    const encoded = /^utf-8'[^']*'(.*)$/i.exec(value);
+    if (!encoded) continue;
+    try { value = decodeURIComponent(encoded[1]); } catch { continue; }
+   }
+   if (!value || /[\x00-\x1f\x7f/\\]/.test(value) || value === '.' || value === '..') continue;
+   if (key === 'filename*') return value;
+   filename = value;
+  }
+  return filename;
+ }
+
+ // One bounded response supplies both the displayed media and the device actions.
+ const fileBudget = 32 * 1024 * 1024;
+ async function previewFile(response, filename, type) {
+  const size = response.headers.get('Content-Length');
+  if (size !== null && Number(size) > fileBudget) {
+   await response.body?.cancel();
+   return null;
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks = [];
+  let total = 0;
+  try {
+   for (;;) {
+    const {done, value} = await reader.read();
+    if (done) return new File(chunks, filename, {type});
+    total += value.byteLength;
+    if (total > fileBudget) {
+     await reader.cancel();
+     return null;
+    }
+    chunks.push(value);
+   }
+  } finally { reader.releaseLock(); }
+ }
+
+ function canShareFile(file) {
+  if (!file || !navigator.share || !navigator.canShare) return false;
+  try { return navigator.canShare({files:[file]}); }
+  catch { return false; }
+ }
  async function saveFile(path, name, opener) {
   if (window.OieDesktop?.saveFile) return window.OieDesktop.saveFile(path, name);
   const link = document.createElement('a');
@@ -149,5 +199,5 @@
  function queryRows(rows,selector){
   return rows ? rows.flatMap(row=>[...row.querySelectorAll(selector)]) : document.querySelectorAll(selector);
  }
- window.OieRuntime={memory,region,mountRegion,queryRows,presentationText,messageControls,mountChatControl,onIOSFileOpen,request,saveFile,register,start,stop,get generation(){return generation}};
+ window.OieRuntime={memory,region,mountRegion,queryRows,presentationText,messageControls,mountChatControl,onIOSFileOpen,request,saveFile,responseFilename,previewFile,canShareFile,register,start,stop,get generation(){return generation}};
 })();

@@ -116,10 +116,11 @@ func New() (*cobra.Command, error) {
 		"RefreshMessagePreview":              build97,
 		"ListScheduledMessages":              build98,
 		"ListSharedContent":                  build99,
-		"GetSharedContentMedia":              build100,
-		"GetVideoThumbnail":                  build101,
-		"RequestVideoThumbnail":              build102,
-		"ListStarredMessages":                build103,
+		"GetImageContext":                    build100,
+		"GetSharedContentMedia":              build101,
+		"GetVideoThumbnail":                  build102,
+		"RequestVideoThumbnail":              build103,
+		"ListStarredMessages":                build104,
 	})
 }
 func build0(server string, input cliruntime.Input) (*http.Request, error) {
@@ -1092,6 +1093,28 @@ func build99(server string, input cliruntime.Input) (*http.Request, error) {
 	return api.NewListSharedContentRequest(server, &params)
 }
 func build100(server string, input cliruntime.Input) (*http.Request, error) {
+	var params api.GetImageContextParams
+	if err := input.Decode("query", "engineId", &params.EngineId); err != nil {
+		return nil, err
+	}
+	if err := input.Decode("query", "accountId", &params.AccountId); err != nil {
+		return nil, err
+	}
+	if err := input.Decode("query", "conversationId", &params.ConversationId); err != nil {
+		return nil, err
+	}
+	if err := input.Decode("query", "previewId", &params.PreviewId); err != nil {
+		return nil, err
+	}
+	if err := input.Decode("query", "direction", &params.Direction); err != nil {
+		return nil, err
+	}
+	if err := input.Decode("query", "limit", &params.Limit); err != nil {
+		return nil, err
+	}
+	return api.NewGetImageContextRequest(server, &params)
+}
+func build101(server string, input cliruntime.Input) (*http.Request, error) {
 	var path0 api.ID
 	if err := input.Decode("path", "itemId", &path0); err != nil {
 		return nil, err
@@ -1114,21 +1137,21 @@ func build100(server string, input cliruntime.Input) (*http.Request, error) {
 	}
 	return api.NewGetSharedContentMediaRequest(server, path0, &params)
 }
-func build101(server string, input cliruntime.Input) (*http.Request, error) {
+func build102(server string, input cliruntime.Input) (*http.Request, error) {
 	var path0 api.ID
 	if err := input.Decode("path", "itemId", &path0); err != nil {
 		return nil, err
 	}
 	return api.NewGetVideoThumbnailRequest(server, path0)
 }
-func build102(server string, input cliruntime.Input) (*http.Request, error) {
+func build103(server string, input cliruntime.Input) (*http.Request, error) {
 	var path0 api.ID
 	if err := input.Decode("path", "itemId", &path0); err != nil {
 		return nil, err
 	}
 	return api.NewRequestVideoThumbnailRequest(server, path0)
 }
-func build103(server string, input cliruntime.Input) (*http.Request, error) {
+func build104(server string, input cliruntime.Input) (*http.Request, error) {
 	var params api.ListStarredMessagesParams
 	if err := input.Decode("query", "accountId", &params.AccountId); err != nil {
 		return nil, err

@@ -158,51 +158,9 @@ func (s *Store) SharedContent(ctx context.Context, query domain.SharedContentQue
 			return page, err
 		}
 	}
-	for _, row := range rows {
-		item := domain.SharedContentItem{SharedReference: domain.SharedReference{ID: domain.ID(row.ID), RevisionID: domain.ID(row.RevisionID), URL: row.Url, Kind: row.Kind, FileName: row.FileName}, AccountLabel: row.AccountLabel}
-		var conversation domain.Conversation
-		if err = json.Unmarshal([]byte(row.MessagePayload), &item.Message); err != nil {
-			return page, err
-		}
-		setTimelineTime(&item.Message, row.TimelineAtMs)
-		if err = json.Unmarshal([]byte(row.ConversationPayload), &conversation); err != nil {
-			return page, err
-		}
-		item.ConversationTitle = conversation.Title
-		if err = hydrateMessageContent(ctx, queries, &item.Message); err != nil {
-			return page, err
-		}
-		if err = hydrateReply(ctx, queries, &item.Message); err != nil {
-			return page, err
-		}
-		if err = hydrateMessageWithdrawal(ctx, queries, &item.Message); err != nil {
-			return page, err
-		}
-		if row.PreviewPayload != nil {
-			var p domain.MessagePreview
-			if err = json.Unmarshal([]byte(*row.PreviewPayload), &p); err != nil {
-				return page, err
-			}
-			item.Preview = &p
-		}
-		page.Items = append(page.Items, item)
-	}
-	if query.IncludeMessageStars && len(page.Items) > 0 {
-		ids := make([]domain.ID, 0, len(page.Items))
-		for _, item := range page.Items {
-			ids = append(ids, item.Message.ID)
-		}
-		stars, starErr := readMessageStars(ctx, queries, query.ConversationID, ids)
-		if starErr != nil {
-			return page, starErr
-		}
-		byID := make(map[domain.ID]*domain.MessageStar, len(stars))
-		for i := range stars {
-			byID[stars[i].MessageID] = &stars[i]
-		}
-		for i := range page.Items {
-			page.Items[i].Star = byID[page.Items[i].Message.ID]
-		}
+	page.Items, err = hydrateSharedItems(ctx, queries, rows, query.ConversationID, query.IncludeMessageStars)
+	if err != nil {
+		return page, err
 	}
 	if more && page.NextCursor == "" {
 		last := page.Items[len(page.Items)-1]
@@ -314,4 +272,56 @@ func (s *Store) SharedContentItem(ctx context.Context, id domain.ID) (domain.Sha
 		}
 	}
 	return domain.SharedContentItem{}, application.ErrNotFound
+}
+
+func hydrateSharedItems(ctx context.Context, queries *dbgen.Queries, rows []dbgen.ListSharedContentRow, conversationID domain.ID, includeStars bool) ([]domain.SharedContentItem, error) {
+	items := make([]domain.SharedContentItem, 0, len(rows))
+	var err error
+	for _, row := range rows {
+		item := domain.SharedContentItem{SharedReference: domain.SharedReference{ID: domain.ID(row.ID), RevisionID: domain.ID(row.RevisionID), URL: row.Url, Kind: row.Kind, FileName: row.FileName}, AccountLabel: row.AccountLabel}
+		var conversation domain.Conversation
+		if err = json.Unmarshal([]byte(row.MessagePayload), &item.Message); err != nil {
+			return nil, err
+		}
+		setTimelineTime(&item.Message, row.TimelineAtMs)
+		if err = json.Unmarshal([]byte(row.ConversationPayload), &conversation); err != nil {
+			return nil, err
+		}
+		item.ConversationTitle = conversation.Title
+		if err = hydrateMessageContent(ctx, queries, &item.Message); err != nil {
+			return nil, err
+		}
+		if err = hydrateReply(ctx, queries, &item.Message); err != nil {
+			return nil, err
+		}
+		if err = hydrateMessageWithdrawal(ctx, queries, &item.Message); err != nil {
+			return nil, err
+		}
+		if row.PreviewPayload != nil {
+			var p domain.MessagePreview
+			if err = json.Unmarshal([]byte(*row.PreviewPayload), &p); err != nil {
+				return nil, err
+			}
+			item.Preview = &p
+		}
+		items = append(items, item)
+	}
+	if includeStars && len(items) > 0 {
+		ids := make([]domain.ID, 0, len(items))
+		for _, item := range items {
+			ids = append(ids, item.Message.ID)
+		}
+		stars, starErr := readMessageStars(ctx, queries, conversationID, ids)
+		if starErr != nil {
+			return nil, starErr
+		}
+		byID := make(map[domain.ID]*domain.MessageStar, len(stars))
+		for i := range stars {
+			byID[stars[i].MessageID] = &stars[i]
+		}
+		for i := range items {
+			items[i].Star = byID[items[i].Message.ID]
+		}
+	}
+	return items, nil
 }

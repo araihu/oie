@@ -170,7 +170,9 @@ templ sharedPagination(v view){
 }
 templ sharedViewerSource(v view,item engineapi.SharedContentItem){
 {{ position := messageTimelineTime(item.Message) }}
-<template data-viewer-source={item.Message.Id}>
+<template data-viewer-source={item.Message.Id} if item.Kind=="image" {
+data-viewer-href={v.sharedSourceHref(item)}
+}>
 <div class="oie-viewer-source" data-viewer-source-id={item.Message.Id}>
 @profileAvatar(v,item.Message.AccountId,v.sharedSenderAddress(item),avatar.Config{Name:item.Message.Sender.DisplayName,Size:avatar.SizeXS})
 <div class="oie-viewer-sender"><strong title={item.Message.Sender.DisplayName}>{item.Message.Sender.DisplayName}</strong><time data-viewer-date datetime={position.Format("2006-01-02T15:04:05Z07:00")}>{position.Format("2006-01-02 15:04")}</time></div>

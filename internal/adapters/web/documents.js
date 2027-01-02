@@ -222,25 +222,6 @@ window.OieRuntime.register('ios-file-viewer', life => {
  };
  let request, objectURL, file, opener;
 
- function responseFilename(response, fallback) {
-  const disposition = response.headers.get('Content-Disposition') || '';
-  let filename = fallback;
-  for (const match of disposition.matchAll(/;\s*([^\s=;]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;]*))/g)) {
-   const key = match[1].toLowerCase();
-   if (key !== 'filename' && key !== 'filename*') continue;
-   let value = match[2]?.replace(/\\(.)/g, '$1') ?? match[3].trim();
-   if (key === 'filename*') {
-    const encoded = /^utf-8'[^']*'(.*)$/i.exec(value);
-    if (!encoded) continue;
-    try { value = decodeURIComponent(encoded[1]); } catch { continue; }
-   }
-   if (!value || /[\x00-\x1f\x7f/\\]/.test(value) || value === '.' || value === '..') continue;
-   if (key === 'filename*') return value;
-   filename = value;
-  }
-  return filename;
- }
-
  function reset() {
   request?.abort();
   file = null;
@@ -256,36 +237,6 @@ window.OieRuntime.register('ios-file-viewer', life => {
   shareFeedback.textContent = '';
   share.hidden = save.hidden = true;
   save.removeAttribute('href');
- }
-
- // Bound the bytes kept for local preview and sharing on an iPhone. Larger
- // media uses the existing streaming route; the download link stays available.
- const fileBudget = 32 * 1024 * 1024;
- async function previewFile(response, filename, type) {
-  const size = response.headers.get('Content-Length');
-  if (size !== null && Number(size) > fileBudget) {
-   await response.body?.cancel();
-   return null;
-  }
-  if (size !== null && !response.headers.has('Content-Encoding')) {
-   return new File([await response.blob()], filename, {type});
-  }
-  const reader = response.body?.getReader();
-  if (!reader) return null;
-  const chunks = [];
-  let total = 0;
-  try {
-   for (;;) {
-    const {done, value} = await reader.read();
-    if (done) return new File(chunks, filename, {type});
-    total += value.byteLength;
-    if (total > fileBudget) {
-     await reader.cancel();
-     return null;
-    }
-    chunks.push(value);
-   }
-  } finally { reader.releaseLock(); }
  }
 
  function streamSource(href, type) {
@@ -312,13 +263,13 @@ window.OieRuntime.register('ios-file-viewer', life => {
    const response = await life.fetch(link.href, {credentials:'same-origin', redirect:'error', signal:controller.signal});
    if (!response.ok) throw Error('download');
    if (controller.signal.aborted) return;
-   filename = responseFilename(response, filename);
+   filename = window.OieRuntime.responseFilename(response, filename);
    title.textContent = filename;
    const extension = filename.split('.').pop().toLowerCase();
    const declaredType = (response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
    const type = (!declaredType || declaredType === 'application/octet-stream') && Object.hasOwn(mediaTypes, extension)
     ? mediaTypes[extension] : declaredType;
-   const loaded = await previewFile(response, filename, type);
+   const loaded = await window.OieRuntime.previewFile(response, filename, type);
    if (controller.signal.aborted) return;
    file = loaded;
    const supported = Object.values(mediaTypes).includes(type);
@@ -328,7 +279,7 @@ window.OieRuntime.register('ios-file-viewer', life => {
    }
    save.href = objectURL || link.href;
    save.download = filename;
-   share.hidden = !file || !navigator.canShare?.({files:[file]});
+   share.hidden = !window.OieRuntime.canShareFile(file);
    save.hidden = !share.hidden;
    const source = supported && (objectURL || streamSource(link.href, type));
    if (!source) {

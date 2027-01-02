@@ -45,19 +45,14 @@ window.OieRuntime.register('formatting', life => {
     event.preventDefault();
     const id=button.id?.startsWith('copy-message-')?button.id.slice(13):button.closest('[data-message-id]')?.dataset.messageId;
     const row=button.closest('[data-favorite-source]')||(id&&document.querySelector(`[data-message-id="${CSS.escape(id)}"][data-message-source]`)),labels=document.querySelector('#oie-formatting-copy')?.dataset || {};
-    const status=document.querySelector('#oie-copy-status');
     try {
       const original=JSON.parse(row.dataset.messageSource);
       if(typeof original!=='string')throw new Error('copy_source_missing');
       if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(original);if(life.signal.aborted)return;}catch{if(life.signal.aborted)return;copyFallback(original);}}
       else copyFallback(original);
-      if(status)status.textContent=labels.copied || '';
-      if(row.hasAttribute('data-favorite-source'))window.dispatchEvent(new CustomEvent('notify',{detail:{kind:'toast',tone:'success',message:labels.copied}}));
-      button.dataset.copyState='copied';button.title=labels.copied || '';
-      life.timeout(()=>{button.dataset.copyState='';button.title=labels.copy || '';},1800);
-    }catch{if(!life.signal.aborted){
-      if(status)status.textContent=labels.failed || '';
-      if(row?.hasAttribute('data-favorite-source'))window.dispatchEvent(new CustomEvent('notify',{detail:{kind:'toast',tone:'danger',message:labels.failed}}));
-    }}
+      window.dispatchEvent(new CustomEvent('notify',{detail:{kind:'toast',tone:'success',message:labels.copied}}));
+    }catch{
+      if(!life.signal.aborted)window.dispatchEvent(new CustomEvent('notify',{detail:{kind:'toast',tone:'danger',message:labels.failed}}));
+    }
   });
 });

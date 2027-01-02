@@ -5,7 +5,10 @@ import (
  "github.com/araihu/goshtoso/components/dropdown"
  "github.com/araihu/goshtoso/components/icon/heroicons"
  "github.com/araihu/goshtoso/components/link"
+ "github.com/araihu/goshtoso/components/mediaviewer"
+ "github.com/araihu/goshtoso/expressions"
  "github.com/araihu/goshtoso/components/modal"
+ "github.com/araihu/goshtoso/components/toast"
  "github.com/araihu/goshtoso/components/popover"
  "github.com/araihu/oie/internal/adapters/httpapi/engineapi"
 )
@@ -13,7 +16,7 @@ import (
 // Provider text is plain HTML data. The Alpine expression is fixed application
 // code, and image sources are exclusively BFF paths built from validated hashes.
 templ messagePreview(v view,p engineapi.MessagePreview){
-<section class="oie-message-preview" data-preview-id={p.Id} data-preview-revision={p.RevisionId} data-preview-kind={string(p.Kind)} data-preview-title={previewValue(p.Title)} data-preview-message={p.MessageId} data-preview-url={safePreviewURL(p.Url)} data-preview-name={previewFilename(p)} data-preview-mime={previewMime(p)} data-preview-size={previewSize(p)} data-preview-description={previewValue(p.Description)} data-preview-site={previewValue(p.SiteName)} data-preview-image={mediaSource(p.ImageHash)} data-preview-favicon={mediaSource(p.FaviconHash)} data-preview-host={previewHost(p)} data-preview-path={linkPreviewPath(p.Url)} data-preview-file={mediaSource(p.FileHash)} data-preview-state={string(p.State)} data-preview-download={string(p.DownloadState)} data-preview-status={v.previewStatus(p)} x-data="{previewTitle:$el.dataset.previewTitle,previewDescription:$el.dataset.previewDescription,previewSite:$el.dataset.previewSite,previewImage:$el.dataset.previewImage,previewFavicon:$el.dataset.previewFavicon,previewHost:$el.dataset.previewHost,previewPath:$el.dataset.previewPath,previewFaviconFailed:false,get previewLinkTitle(){const title=this.previewTitle.trim();return title && title.toLowerCase()!==this.previewHost.toLowerCase()?title:this.previewPath||this.previewHost},previewFile:$el.dataset.previewFile,previewMime:$el.dataset.previewMime,failedOriginal:'',previewState:$el.dataset.previewState,previewDownload:$el.dataset.previewDownload,previewStatus:$el.dataset.previewStatus,previewBusy:false,previewImageFailed:false}">
+<section class="oie-message-preview" data-preview-account={p.AccountId} data-preview-conversation={p.ConversationId} data-preview-id={p.Id} data-preview-revision={p.RevisionId} data-preview-kind={string(p.Kind)} data-preview-title={previewValue(p.Title)} data-preview-message={p.MessageId} data-preview-url={safePreviewURL(p.Url)} data-preview-name={previewFilename(p)} data-preview-mime={previewMime(p)} data-preview-size={previewSize(p)} data-preview-description={previewValue(p.Description)} data-preview-site={previewValue(p.SiteName)} data-preview-image={mediaSource(p.ImageHash)} data-preview-favicon={mediaSource(p.FaviconHash)} data-preview-host={previewHost(p)} data-preview-path={linkPreviewPath(p.Url)} data-preview-file={mediaSource(p.FileHash)} data-preview-state={string(p.State)} data-preview-download={string(p.DownloadState)} data-preview-status={v.previewStatus(p)} x-data="{previewTitle:$el.dataset.previewTitle,previewDescription:$el.dataset.previewDescription,previewSite:$el.dataset.previewSite,previewImage:$el.dataset.previewImage,previewFavicon:$el.dataset.previewFavicon,previewHost:$el.dataset.previewHost,previewPath:$el.dataset.previewPath,previewFaviconFailed:false,get previewLinkTitle(){const title=this.previewTitle.trim();return title && title.toLowerCase()!==this.previewHost.toLowerCase()?title:this.previewPath||this.previewHost},previewFile:$el.dataset.previewFile,previewMime:$el.dataset.previewMime,failedOriginal:'',previewState:$el.dataset.previewState,previewDownload:$el.dataset.previewDownload,previewStatus:$el.dataset.previewStatus,previewBusy:false,previewImageFailed:false}">
 if p.Kind=="link" {
 @linkFallbackCard(v,p)
 }else{
@@ -66,19 +69,32 @@ if v.PreviewScope!="" && !v.SharedCard {
 }
 
 templ imageViewer(v view){
-<div data-image-viewer x-data="{viewerSrc:'',viewerLabel:'',viewerStatus:'',viewerFailed:false,viewerActive:false,viewerUrl:'',viewerFilename:'',viewerMime:'',viewerSize:''}">
-@modal.Dialog(modal.DialogConfig{ID:"oie-image-viewer",Title:v.Text.ImageView,HeaderContent:imageViewerHeader(v),Content:imageViewerContent(v),FullscreenMobile:true})
+<div data-image-viewer data-script={mediaviewer.ScriptURL} data-styles={mediaviewer.StylesURL} data-controls-failed={v.Text.ImageControlsFailed}
+ data-preparing={v.Text.ImagePreparing} data-copy-failed={v.Text.ImageCopyFailed}
+ data-share-failed={v.Text.ImageShareFailed} data-share-cancelled={v.Text.ImageShareCancelled}
+ data-save-failed={v.Text.SharedActionFailed} data-save-cancelled={v.Text.ImageSaveCancelled}
+ data-saved={v.Text.ImageSaved} data-download-started={v.Text.ImageSaveStarted}
+ x-data="{viewerActive:false,viewerDetailsOnly:false,viewerTarget:'',viewerCanCopy:false,viewerCanShare:false,viewerReady:false,viewerBusy:false,viewerFeedback:'',viewerUrl:'',viewerFilename:'',viewerMime:'',viewerSize:''}">
+@modal.Dialog(modal.DialogConfig{ID:"oie-image-viewer",Title:v.Text.ImageView,HeaderContent:templ.NopComponent,Content:imageViewerContent(v),FullscreenMobile:true})
 </div>
 }
 
 templ imageViewerContent(v view){
-<div class="oie-image-viewer-layout">
-<div class="oie-image-viewer-content">
-<p role="status" aria-live="polite" x-show="viewerStatus" x-text="viewerStatus"></p>
-<img class="oie-expanded-image" alt={v.Text.ImageView} data-failed={v.Text.ImageDownloadFailed} x-cloak x-show="viewerSrc && !viewerFailed" x-bind:src="viewerSrc || null" x-bind:alt="viewerLabel" x-on:error="viewerFailed=true;viewerStatus=$el.dataset.failed"/>
-</div>
-
-</div>
+{{ ctx = expressions.With(ctx, expressions.Set{MediaViewport: expressions.MediaViewport{
+ ViewportAriaLabel:v.Text.ImageView, ControlsAriaLabel:v.Text.ImageTools,
+ ZoomInAriaLabel:v.Text.DocumentZoomIn, ZoomOutAriaLabel:v.Text.DocumentZoomOut, ZoomLevelAriaLabel:v.Text.ImageZoomLevel,
+ FitLabel:v.Text.ImageFit, WidthLabel:v.Text.ImageWidth, HeightLabel:v.Text.ImageHeight, ActualSizeAriaLabel:v.Text.ImageActual,
+ PanLeftAriaLabel:v.Text.ImageLeft, PanRightAriaLabel:v.Text.ImageRight, PanUpAriaLabel:v.Text.ImageUp, PanDownAriaLabel:v.Text.ImageDown,
+}}) }}
+@mediaviewer.MediaGallery(mediaviewer.GalleryConfig{
+ Items:[]mediaviewer.Item{{Key:"initial",Src:emptyGalleryImage}},
+ Viewer:mediaviewer.Config{
+ ID:"oie-image-media", AriaLabel:v.Text.ImageView, HostDialog:true, Actions:imageViewerHeader(v)},
+}).WithExpressions(expressions.MediaViewer{
+ PreviousLabel:v.Text.ImagePrevious, NextLabel:v.Text.ImageNext, ThumbnailsLabel:v.Text.ImageThumbnails, PageError:v.Text.ImagePageError,
+ CloseLabel:v.Text.Close, FullscreenLabel:v.Text.ImageFullscreen, ExitFullscreenLabel:v.Text.ImageExitFullscreen,
+ ToolsLabel:v.Text.ImageTools, LoadingLabel:v.Text.LoadingImage, ImageError:v.Text.ImageDownloadFailed, RetryLabel:v.Text.Retry,
+})
 }
 
 templ imageInfoTrigger(v view){
@@ -101,7 +117,34 @@ templ imageInfoContent(v view){
 templ imageMenuTrigger(v view,id string){
 @button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithRootClass("oie-menu-chevron"),button.WithAttrs(templ.Attributes{"data-image-menu-trigger":id,"aria-label":v.Text.ImageActions,"title":v.Text.ImageActions})){@glyph(heroicons.Icon16SolidChevronDown)}
 }
+templ imageActionsTrigger(v view){
+@button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithRootClass("oie-image-actions-trigger"),button.WithAttrs(templ.Attributes{"data-viewer-more":"","aria-label":v.Text.ImageActions,"title":v.Text.ImageActions,"x-on:keydown.escape.stop":"handleEscape($event)"})){
+@glyph(heroicons.Icon16SolidEllipsisHorizontal)
+}
+}
+
+templ imageViewerAction(name,label,show,disabled string){
+@button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithAttrs(templ.Attributes{"data-image-action":name,"x-show":show,"x-bind:disabled":disabled})){
+{label}
+}
+}
+
+templ imageActionsContent(v view){
+<div class="oie-image-actions" x-on:keydown.escape.stop="handleEscape($event)">
+@imageViewerAction("copy",v.Text.ImageCopy,"viewerCanCopy","viewerBusy || !viewerReady")
+@imageViewerAction("save",v.Text.SaveOriginalImage,"!viewerDetailsOnly","viewerBusy || !viewerReady")
+@imageViewerAction("source",v.Text.SharedGoToMessage,"viewerTarget","viewerBusy")
+@imageViewerAction("share",v.Text.ImageShare,"viewerCanShare","viewerBusy")
+<p role="status" data-image-action-status x-text="viewerFeedback"></p>
+</div>
+}
+
 templ imageViewerHeader(v view){
+<div data-gallery-error hidden role="status"><span>{v.Text.ImageContextError}</span>
+@button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithAttrs(templ.Attributes{"data-gallery-retry":""})){ {v.Text.Retry} }
+</div>
+<div data-image-toast></div>
+<template data-image-copied>@toast.Toast(toast.Config{Tone:toast.ToneSuccess,Message:v.Text.ImageCopied}).WithExpressions(expressions.Toast{DismissAriaLabel:v.Text.Close})</template>
 <header class="oie-viewer-header">
 <div class="oie-viewer-identity" data-viewer-identity></div>
 <div class="oie-viewer-toolbar">
@@ -109,7 +152,29 @@ templ imageViewerHeader(v view){
 <template x-if="viewerActive">
 @popover.Popover(popover.Config{ID:"oie-image-info-popover",Trigger:imageInfoTrigger(v),Content:imageInfoContent(v),Placement:popover.PlacementBottomEnd,Role:"dialog",Label:v.Text.ImageInfo,PanelClass:"oie-image-info-panel",TrapFocus:true})
 </template>
-@button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithRootClass("oie-viewer-action"),button.WithAttrs(templ.Attributes{"data-viewer-close":"","aria-label":v.Text.Close,"title":v.Text.Close}),button.WithAlpine(&button.AlpineConfig{OnClick:"$dispatch('modal:close',{id:'oie-image-viewer'})"})){@glyph(heroicons.Icon16SolidXMark)}
+<template x-if="viewerActive">
+@popover.Popover(popover.Config{ID:"oie-image-actions-popover",Trigger:imageActionsTrigger(v),Content:imageActionsContent(v),Placement:popover.PlacementBottomEnd,Role:"dialog",Label:v.Text.ImageActions,PanelClass:"oie-image-actions-panel",TrapFocus:true})
+</template>
 </div>
 </header>
+}
+
+// Context entries stay in a detached template. Only the selected source is mounted.
+templ imageContextPage(v view,page engineapi.ImageContext){
+<div data-image-window data-indexing={string(page.Indexing.State)}
+ if page.HasOlder { data-older }
+ if page.HasNewer { data-newer }
+>
+for _, item:=range page.Items {
+{{ p:=*item.Preview }}
+<section data-context-preview data-caption={documentCaption(item)} data-preview-id={p.Id} data-preview-kind="image"
+ data-preview-revision={p.RevisionId} data-preview-message={p.MessageId}
+ data-preview-url={safePreviewURL(p.Url)} data-preview-name={previewFilename(p)} data-preview-title={previewValue(p.Title)}
+ data-preview-mime={previewMime(p)} data-preview-size={previewSize(p)}
+ data-preview-image={mediaSource(p.ImageHash)} data-preview-file={mediaSource(p.FileHash)}
+ data-preview-state={string(p.State)} data-preview-download={string(p.DownloadState)} data-preview-status={v.previewStatus(p)}>
+@sharedViewerSource(v,item)
+</section>
+}
+</div>
 }
