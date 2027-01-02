@@ -70,3 +70,23 @@ func sharedContentItem(item domain.SharedContentItem) engineapi.SharedContentIte
 	}
 	return value
 }
+
+func (s *Server) GetImageContext(ctx context.Context, r engineapi.GetImageContextRequestObject) (engineapi.GetImageContextResponseObject, error) {
+	p := r.Params
+	q := domain.ImageContextQuery{EngineID: domain.ID(p.EngineId), AccountID: domain.ID(p.AccountId), ConversationID: domain.ID(p.ConversationId), PreviewID: domain.ID(p.PreviewId), Direction: "around", Limit: 8}
+	if p.Direction != nil {
+		q.Direction = string(*p.Direction)
+	}
+	if p.Limit != nil {
+		q.Limit = *p.Limit
+	}
+	page, err := s.engine.ImageContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := engineapi.ImageContext{Items: []engineapi.SharedContentItem{}, HasOlder: page.HasOlder, HasNewer: page.HasNewer, Indexing: engineapi.SharedContentIndexing{State: engineapi.SharedContentIndexingState(page.Indexing.State), IndexedMessages: page.Indexing.IndexedMessages, TotalMessages: page.Indexing.TotalMessages}}
+	for _, item := range page.Items {
+		out.Items = append(out.Items, sharedContentItem(item))
+	}
+	return engineapi.GetImageContext200JSONResponse(out), nil
+}

@@ -25,7 +25,7 @@ import (
 var restoreSQL embed.FS
 
 const firstBackupV1Schema = 54
-const backupV1Schema = 58
+const backupV1Schema = 59
 
 type RestoreSummary struct {
 	Accounts      int64 `json:"accountsAdded"`

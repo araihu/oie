@@ -34,3 +34,19 @@ keep the ordered entries and per-conversation progress totals in the same
 transaction as source visibility, reference, position and preview category
 changes. The indexer reads pending sources by parser version and position.
 Rebuilding the projection preserves reference IDs and the existing cursor format.
+
+### Conversation image context
+
+Engine 0.49.0 adds `GET /api/v1/shared-content/image-context`. Pass the
+engine, account, conversation and selected preview IDs. The preview resolves
+to a shared reference by message and exact URL. A missing or withdrawn
+preview returns 404. A visible source pending indexing returns an empty
+pending window. Pending windows can grow on either side.
+
+The default read includes the selection and eight neighbors on either side.
+Pass the first or last preview ID with `direction=older` or `direction=newer`
+to read beyond that edge. Each direction seeks the conversation's images
+in the catalog by timeline milliseconds and reference ID, reads at most one
+extra eligible row and returns up to 20 neighbors in ascending order.
+No caller-supplied timestamp, history offset or mixed media scan is needed.
+A refreshed window can change without changing the selected preview ID.
