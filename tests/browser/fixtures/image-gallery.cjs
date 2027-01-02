@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 
 // Most neighbors exist only in the engine, outside both the timeline and the
 // filtered global catalog. The two central images share their source message.
-module.exports = async function checkGallery({browser, base, engine, items, state, id, hash, image, tile, preference, until}) {
+module.exports = async function checkGallery({browser, base, engine, items, state, id, hash, image, tile, preference, until, emit}) {
   const origin = items[0], owner = origin.message;
   const rows = Array.from({length:45}, (_, n) => {
     const value = structuredClone(n===22 ? origin : n===23 ? items[1] : items[2]);
@@ -31,6 +31,12 @@ module.exports = async function checkGallery({browser, base, engine, items, stat
     const lo=q.direction==='newer'?at+1:Math.max(0,at-limit);
     const hi=q.direction==='older'?at:at+limit+1;
     const page=rows.slice(lo,hi).filter(row=>row.preview.id!==removed);
+    // A photo outside the loaded timeline only has a thumbnail until chosen.
+    const neighbor=page.indexOf(rows[13]);
+    if (neighbor>=0&&!downloads.includes(rows[13].preview.id)) {
+      page[neighbor]=structuredClone(rows[13]);
+      Object.assign(page[neighbor].preview,{downloadState:'not_downloaded',fileHash:null,fileMimeType:null,fileSize:null});
+    }
     if (foreign) page[0]=items[3];
     return send(200,{items:page,hasOlder:lo>0&&q.direction!=='newer',hasNewer:hi<rows.length&&q.direction!=='older',
       indexing:{state:pending?'pending':'complete',indexedMessages:pending?50:60,totalMessages:60}});
@@ -83,6 +89,8 @@ module.exports = async function checkGallery({browser, base, engine, items, stat
     await selected(rows[14]);
     await button('retry').tap();
     await selected(rows[13]);
+    await until(()=>viewport.locator('img').evaluate(img=>img.src.startsWith('blob:')),'offscreen original');
+    assert.equal(downloads.filter(id=>id===rows[13].preview.id).length,1);
     assert.equal(await media.locator('.oie-viewer-sender strong').textContent(),'Sender 13');
     assert.equal(await media.locator('[data-viewer-caption]').textContent(),'Caption 13');
     await thumb(rows[30]).tap();
@@ -110,6 +118,15 @@ module.exports = async function checkGallery({browser, base, engine, items, stat
     await thumb(origin).waitFor();
     const active=rows[20];
     await thumb(active).tap();
+    await selected(active);
+    const arrival=structuredClone(rows[0]);
+    arrival.id=id(9900);
+    arrival.message.id=arrival.preview.messageId=id(9901);
+    arrival.preview.id=id(9902);
+    arrival.url=arrival.preview.url='https://files.example.test/new.png';
+    rows.splice(21,0,arrival);
+    emit('message.created',arrival.message);
+    await thumb(arrival).waitFor();
     await selected(active);
     // Removal of an opener or other neighbor must not dismiss the active image.
     removed=origin.preview.id;

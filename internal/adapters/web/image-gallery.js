@@ -21,7 +21,8 @@ export function openGallery({life, media, source, signal, select, refresh, remov
   async function read(direction,previewId,abort){
     const params=new URLSearchParams({engineId,accountId,conversationId,previewId,direction,
       lang:document.documentElement.lang,theme:document.documentElement.dataset.mode||''});
-    const response=await life.fetch('/ui/image-context?'+params,{signal:abort,cache:'no-store',redirect:'error'});
+    const bounded=AbortSignal.any([abort,AbortSignal.timeout(15000)]);
+    const response=await life.fetch('/ui/image-context?'+params,{signal:bounded,cache:'no-store',redirect:'error'});
     if(response.status===410)return null;
     if(!response.ok)throw Error('gallery_unavailable');
     const template=document.createElement('template');
@@ -42,7 +43,7 @@ export function openGallery({life, media, source, signal, select, refresh, remov
     request?.abort();
     const controller=request=new AbortController();
     const selected=media.selectedKey;
-    const active=()=>current()&&request===controller&&selected===media.selectedKey;
+    const active=()=>current()&&request===controller&&!controller.signal.aborted&&selected===media.selectedKey;
     error.hidden=true;
     try{
       const page=await read('around',selected,controller.signal);
@@ -63,7 +64,7 @@ export function openGallery({life, media, source, signal, select, refresh, remov
       render();
       refresh(anchor);
     }catch{
-      if(active()&&!controller.signal.aborted)error.hidden=false;
+      if(active())error.hidden=false;
     }
   }
   async function extend({direction,key:cursor,signal:abort}){
@@ -107,7 +108,7 @@ export function openGallery({life, media, source, signal, select, refresh, remov
   error.querySelector('button').addEventListener('click',reload,{signal});
   const events=window.OieEvents?.target;
   for(const type of ['message.created','message.updated','message.preview_changed','conversation.history_pruned',
-    'conversation.updated','account.removed','account.history_changed','history-gap']){
+    'conversation.updated','account.removed','account.history_changed','open','history-gap']){
     events?.addEventListener(type,()=>schedule(150),{signal});
   }
   events?.addEventListener('engine-changed',removed,{signal});

@@ -72,7 +72,7 @@ remain visible. Stored message text and Copy original remain unchanged.
 Image info in the expanded viewer exposes the original URL, filename and
 available MIME type and size. Opening info does not start a download.
 
-### Single-image viewer
+### Image viewer
 
 The existing Oiê dialog hosts Goshtoso MediaViewer in host-dialog mode.
 The image panel, viewer script and styles load on demand. The first open
@@ -81,9 +81,8 @@ BFF media paths can supply either resolution. The original loads in parallel
 with the controls. MediaViewport decodes it before replacing the preview
 and keeps the reader's zoom and position.
 
-The selected preview belongs to its opening list and source message.
-A replacement fragment can supply the same opener. Removing the item
-dismisses the viewer. A later selection or revision invalidates pending
+The viewer remembers the opener for focus restoration, including when a
+fragment replaces it. A later selection or revision invalidates pending
 decodes. Failed requests leave the preview available for explicit retry.
 Opening image information alone does not request the original.
 
@@ -91,6 +90,27 @@ Touch gestures inside the viewer belong to Goshtoso. In the conversation,
 a single tap still waits for the reaction double-tap interval. Oiê schedules
 image activation on pointer release because touch browsers can omit the
 click immediately after a pull to dismiss.
+
+### Conversation gallery
+
+With engine API 0.49.0 or later, expanding an image loads a Goshtoso
+MediaGallery for the original account and conversation. This also applies
+when opening a filtered global result. Older engines keep the single-image
+viewer. The gallery module loads on demand. The initial preview and its
+actions remain usable if the context request fails.
+
+The BFF requests up to eight images on each side of the selected preview.
+Older and newer pages use the boundary preview ID as an exclusive cursor.
+The gallery keeps at most 25 entries after a page turn. It uses local
+thumbnails for neighbors and requests an original only for the selection.
+A failed page can be retried without moving the selection.
+
+While indexing is pending the viewer omits the count and checks again
+with backoff. Live changes and reconnects refresh the window around the
+selected preview ID. A confirmed removal of that preview closes the dialog.
+Removing a neighbor or replacing the opening list leaves the selection in
+place. Closing cancels pending reads and restores focus to the original
+trigger when available.
 
 ### Image actions
 

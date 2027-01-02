@@ -452,7 +452,7 @@ window.OieRuntime.register('previews', life => {
     const placeholder=media.dataset.placeholder??=JSON.parse(media.dataset.items)[0].src;
     session={source:scope,supported,placeholder,controller:new AbortController()};
     media.removeAttribute('data-gallery');
-    media.removeAttribute('data-partial');
+    media.toggleAttribute('data-partial',supported);
     media.dataset.selected=scope.dataset.previewId;
     const initial=[{key:scope.dataset.previewId,src:scope.dataset.previewImage||placeholder}];
     media.dataset.items=JSON.stringify(initial);

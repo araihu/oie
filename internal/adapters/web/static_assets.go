@@ -242,7 +242,7 @@ var uiAssets = map[string]*browserAsset{
 	"/ui/conversation-preferences.js": uiAsset("text/javascript", conversationPreferencesScript),
 	"/ui/formatting.js":               uiAsset("text/javascript", formattingScript),
 	"/ui/image-gallery.js":            uiAsset("text/javascript", imageGalleryScript),
-	"/ui/previews.js":                 uiAsset("text/javascript", previewsScript),
+	"/ui/previews.js":                 uiAsset("text/javascript", linkAsset(previewsScript, "/ui/image-gallery.js", imageGalleryScript)),
 	"/ui/app.css":                     uiAsset("text/css", stylesheet),
 	"/ui/chat-pattern.svg":            uiAsset("image/svg+xml", chatPattern),
 	"/ui/preview-landscape.svg":       uiAsset("image/svg+xml", previewLandscape),

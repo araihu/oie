@@ -34,7 +34,7 @@ func (s *Server) imageContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A proxy 404 or transport failure cannot establish that an image was removed.
-	if problem := result.ApplicationproblemJSON404; problem != nil && problem.Status == http.StatusNotFound {
+	if problem := result.ApplicationproblemJSON404; problem != nil && problem.Status == http.StatusNotFound && problem.Code == "not_found" {
 		w.WriteHeader(http.StatusGone)
 		return
 	}
