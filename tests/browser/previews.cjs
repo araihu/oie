@@ -9,7 +9,8 @@ function thumbnail(color,width=8,height=8){
  const crc=buffer=>{let value=0xffffffff;for(const b of buffer){value^=b;for(let n=0;n<8;n++)value=(value>>>1)^((value&1)?0xedb88320:0)}return(value^0xffffffff)>>>0};
  const chunk=(type,data)=>{const name=Buffer.from(type),size=Buffer.alloc(4),sum=Buffer.alloc(4);size.writeUInt32BE(data.length);sum.writeUInt32BE(crc(Buffer.concat([name,data])));return Buffer.concat([size,name,data,sum])};
  const header=Buffer.alloc(13);header.writeUInt32BE(width,0);header.writeUInt32BE(height,4);header[8]=8;header[9]=6;
- const stride=1+width*4,pixels=Buffer.alloc(height*stride);for(let y=0;y<height;y++)for(let x=0;x<width;x++)Buffer.from([...color,255]).copy(pixels,y*stride+1+x*4);
+ const stride=1+width*4,pixels=Buffer.alloc(height*stride);const rgba=Buffer.from([...color,255]);
+ for(let y=0;y<height;y++)pixels.fill(rgba,y*stride+1,(y+1)*stride);
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]);
 }(async()=>{
  const engine=id(1),account=id(2),chat=id(3),revision=id(4),streams=new Set();
@@ -535,6 +536,8 @@ function thumbnail(color,width=8,height=8){
   state.room=false;
   await checkImageViewer(previews[1],gif,true);
   await checkImageViewer(previews[1],gif,false);
+  await require('./fixtures/image-gestures.cjs')({browser,scope,photo:previews[1],thumbnail,until,
+   url:base+'/?account='+account+'&chat='+chat+'&lang=en'});
   previews[1].title='Férias na praia.png';
   await require('./fixtures/image-actions.cjs')({browser,scope,photo:previews[1],gif,original,animated,
    url:base+'/?account='+account+'&chat='+chat+'&lang=en'});

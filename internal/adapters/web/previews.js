@@ -253,7 +253,8 @@ window.OieRuntime.register('previews', life => {
     if(!force&&selection?.key===key)return;
     const media=viewer.querySelector('gs-media-viewer');
     const viewport=media.querySelector('gs-media-viewport');
-    const alt=p.previewTitle||labels.image||'';
+    const alt=p.previewTitle||p.previewName||labels.image||media.getAttribute('aria-label');
+    viewport.setAttribute('aria-label',alt);
     const sameItem=selection?.scope.dataset.previewId===p.previewId;
     releaseSelection();
     const data=state(viewer);
@@ -493,6 +494,14 @@ window.OieRuntime.register('previews', life => {
   function bindViewer(){
     if(!dialog)return;
     const media=dialog.querySelector('gs-media-viewer');
+    // Android Chrome exposes the media hash or blob UUID as image text even
+    // with alt set. Name the focusable viewport once across source swaps.
+    const viewport=media.querySelector('gs-media-viewport');
+    const images=new MutationObserver(()=>{
+      viewport.firstElementChild?.setAttribute('aria-hidden','true');
+    });
+    images.observe(viewport,{childList:true});
+    life.cleanup(()=>images.disconnect());
     life.on(dialog,'close',viewerClosed);
     life.on(media,'gs-media-dismiss',()=>dialog.close());
     life.on(media,'click',event=>{

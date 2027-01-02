@@ -581,6 +581,11 @@ The executable uses macOS Cocoa/WebKit frameworks. Running it does not require
 Go, Xcode, GTK or a separately installed WebKit runtime. This source command
 produces an executable, rather than the release's Finder/Applications bundle.
 
+Building the release bundle with `scripts/package-desktop.sh` also requires
+Python 3.11+ on `PATH` as `python3`. The source archive checksum uses
+`hashlib.file_digest`. Packaging on Apple Silicon failed with Python 3.9
+and passed with 3.12.
+
 ## Launch a source installation
 
 Both installation commands above select the same explicit output directory:

@@ -122,6 +122,8 @@ module.exports = async function checkGallery({browser, base, engine, items, stat
     assert.equal(downloads.filter(id=>id===rows[13].preview.id).length,1);
     assert.equal(await media.locator('.oie-viewer-sender strong').textContent(),'Sender 13');
     assert.equal(await media.locator('[data-viewer-caption]').textContent(),'Caption 13');
+    assert.equal(await viewport.getAttribute('aria-label'),rows[13].fileName);
+    assert.equal(await viewport.locator('img').getAttribute('aria-hidden'),'true');
     await thumb(rows[30]).tap();
     await selected(rows[30]);
     await until(()=>viewport.locator('img').evaluate(img=>img.src.startsWith('blob:')),'opposite edge original');

@@ -197,5 +197,50 @@ The peak estimated decoded footprint for mounted images was 58.9 MiB.
 Each animation frame counted unique viewport and strip sources at natural
 width × height × four bytes. This estimate excludes decoder buffers, browser
 caches, GPU copies and images still decoding offscreen. It is specific to
-this nine-thumbnail window. Actual device memory pressure still needs
-verification before release.
+this nine-thumbnail window.
+
+### Platform checks
+
+These checks used disposable profiles and the JPEG conversation above on
+`abcdbc99`. The Android accessibility retest, browser regressions and final
+memory run include the viewport label fix.
+
+| Environment | Observed behavior |
+| --- | --- |
+| Native macOS 27.2.1, Apple Silicon | The locally packaged app passed checksum and code signature verification. In its WebView, zoomed arrows kept the selection in pt-BR. In English, cancelling Save kept 125% zoom. Saving produced a byte-for-byte copy of the JPEG. Escape closed the menu before the viewer. |
+| iPhone Simulator, iOS 27.2 | Safari supported zoom, pan, fit height and dismissal. Launched from the Home Screen, the installed web app browsed to a panorama in pt-BR. Cancelling the system share sheet kept that selection. Pulling down returned to the opener. The English image info panel showed the selected filename, MIME type and size. |
+| Android 17 emulator, Chrome 145 | In pt-BR and English, the system Back gesture dismissed the menu before the viewer and preserved the chat, draft and focus. Back also exited fullscreen first. On a 4200 × 1400 panorama, lifting one finger continued the pan and dragging past the edge kept the photo. Six more openings and 24 selections left no mounted viewer images or Chrome crash entries. |
+| Linux Chromium automation | Mouse drag, fractional wheel events, Ctrl+wheel zoom, arrow keys and focus return passed in both languages. A late original could not overwrite a newer selection at 390 or 1280 px. The touch regression in `previews.cjs` checks rotation during delayed decode of a 1080 × 3600 image, control visibility, interrupted pinches and one-finger continuation. |
+
+TalkBack 17 displayed the thumbnail hash in its speech output even with
+a valid image alt. Chrome exposed the last URL segment alongside the
+accessible name. The focusable viewport now carries the image name across
+thumbnail and original replacements. TalkBack announced the title on open
+and the new title on navigation. The check used displayed speech and the
+Android accessibility tree. It did not evaluate audio quality.
+
+The mobile checks used simulators or emulators. Physical phones, a hardware
+trackpad, VoiceOver and other desktop WebViews were outside this run.
+
+### Memory under pressure
+
+Chromium ran in a Linux cgroup with a 512 MiB memory limit and no swap.
+With Playwright attached, each viewport above completed six openings and
+30 selections with a 950 ms original delay. Each transferred 5,151,629 B
+of originals, with one active read at most. The mounted-image estimate
+peaked at 58.9 MiB in both runs. The cgroup reached its limit including
+file cache, with zero out-of-memory kills.
+
+A longer instrumented run lost the browser to an out-of-memory kill during
+opening 18. To isolate network capture, an in-page driver repeated the same
+five selections per opening with a 25 ms original delay and one history
+gap per opening. With only DevTools network capture attached, anonymous
+memory after close was 345 MiB at opening 10. Disabling capture reduced it
+to 170 MiB after opening 11. The driver completed all 20 openings.
+
+The final run without DevTools completed 100 selections in 20 openings
+under the same limit. Anonymous memory after close ranged from 145 to
+189 MiB. At most one original object URL was live. Every close left zero
+URLs and no viewport or strip images. There were no out-of-memory kills.
+These are process-group measurements, not a physical phone's memory limit
+or a direct measurement of decoder or GPU allocations.
