@@ -742,24 +742,34 @@ Media-file sync is separate from history sync and **off by default**. When expli
 
 ### 8.1 Image viewer and conversation gallery
 
-**AGREED** · 2026-12-31. Open pictures in place from a conversation, shared
-media or starred messages. Start with the whole image visible. Show an
-available preview immediately and preserve the point being read through
-zoom, rotation and arrival of the original. Keep the chat stationary and
-return to the invoking view with its draft, focus, filters and scroll position.
+Open an image in place from a conversation, Media and Links, the conversation
+media drawer or a starred message. Start at whole-image fit. Show an available
+preview while the original loads. Keep the reading position through rotation
+and replacement by the original. If loading fails, keep the usable preview
+and offer retry. Opening image information alone requests no original.
 
-On touch screens, let the image fill the visible area with controls over it.
-Offer pinch, double-tap, pan and equivalent controls. While zoomed, dragging
-explores the image. At fit, navigate chronologically within the source
-conversation. Provide previous/next controls, thumbnails, image details,
-Star, Go to message, Save original, Copy image and device sharing according
-to available capabilities. Apply the device download policy to nearby items.
+On touch screens, tap to toggle controls, double-tap or pinch to zoom and
+drag to pan. At fit, swipe horizontally to browse or pull down to close.
+A pan stays on the same image even at an edge. Offer equivalent buttons
+and keyboard controls. Dismissing the viewer returns to the opener with
+the draft, filters and scroll position intact. **Go to message** instead
+navigates to the selected image's source.
 
-Extract the reusable interaction from Margo into Goshtoso. Migrate Margo's
-images and Mermaid diagrams first, then integrate Oiê through public APIs.
-The [image viewer specification](image-viewer-discussion.md) defines the
-interaction and lifecycle requirements. The [implementation plan](media-viewer-plan.md)
-tracks delivery and validation separately from the agreed behavior.
+Browse retained images chronologically within the original engine, account
+and conversation, even from global results. Keep the selected image stable
+as the gallery changes. A new selection starts at fit. Use thumbnails for
+neighbors. The gallery requests an original only for the selection. The
+separate automatic download preference in section 8 still governs images
+entering view in the chat and catalog.
+
+Star applies to the source message, including its other images. Save original
+and device sharing preserve the file. Copy image uses PNG. Offer sharing
+and copying when supported. A cancelled action preserves the current view.
+
+Oiê v0.0.1-rc.68 supports gallery navigation with engine API 0.49.0.
+Older engines retain single-image viewing. A failed context read allows
+retry without losing the open image. See the [viewer specification](image-viewer-discussion.md)
+and [delivery and verification record](media-viewer-plan.md).
 
 ## 9. Deletion and synchronization
 
@@ -1362,7 +1372,7 @@ These scenarios validate **AGREED** behavior; proposed mechanisms such as a part
 | Search | Global/per-conversation metadata search returns source context. Latest versions are default; historical/retracted matches require their independent filters. Offline results clearly cover only cached data. |
 | Retraction | Supported own retraction uses its separate action. While retained, retracted originals display a placeholder/Reveal original and remain outside ordinary search/library views. No guarantee of erasing another client's copy is shown. |
 | Deletion | Device-local deletion leaves other device copies intact, including with a shared hosted engine. All-copy deletion propagates on sync. All revisions/derived entries disappear within scope, including under both Include filters; known deletion markers prevent revival. |
-| Downloaded files | Small previews default automatic. Nearby image originals download by default, or on demand when disabled on the device. Other originals stay on demand. Downloads persist until explicit deletion under the default. Optional file removal preserves shared references. A supported digest mismatch is not shown as verified success. |
+| Downloaded files | Small previews load automatically. Image originals download as they enter view by default. Turning this off on one device keeps originals on demand there. Browsing the gallery does not fetch neighboring originals. Other files stay on demand. Downloads persist until explicit deletion under the default. Optional file removal preserves shared references. A supported digest mismatch is not shown as verified success. |
 | Image viewer | Open an old screenshot, zoom to a line, rotate and receive the original. Keep the line in view. Browse adjacent images in the same conversation, then close once and recover the original message position and draft. See [viewer acceptance scenarios](media-viewer-plan.md#acceptance-scenarios). |
 | Forwarding | Destination account/capabilities govern the new outgoing message. Source attribution is opt-in. Media is obtained/uploaded with progress/errors; unavailable files do not silently become forwarded source links. |
 | Rooms | Discover/join/create/invite and name/topic changes follow support/permissions. Reconnect rejoins active rooms except explicit leave/revoked access. Leaving preserves saved history. |
