@@ -81,7 +81,8 @@ function thumbnail(color,width=8,height=8){
  api.listen(0,'127.0.0.1');await once(api,'listening');
  const allocation=http.createServer();allocation.listen(0,'127.0.0.1');await once(allocation,'listening');const port=allocation.address().port;await new Promise(r=>allocation.close(r));
  const child=spawn(process.env.OIE_WEB_BINARY||path.resolve(__dirname,'../../bin/oie-preview-ui'),['--role','bff','--listen','127.0.0.1:'+port,'--engine-url','http://127.0.0.1:'+api.address().port],{stdio:['ignore','ignore','pipe']});
- const base='http://127.0.0.1:'+port,browser=await chromium.launch({headless:true}),errors=[],external=[],findings=[];
+ // Chromium replaces non-ASCII suggested filenames with "download" in the C locale.
+ const base='http://127.0.0.1:'+port,browser=await chromium.launch({headless:true,env:{...process.env,LC_ALL:'C.UTF-8'}}),errors=[],external=[],findings=[];
  const until=async(fn,label)=>{for(let i=0;i<180;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error('Timed out: '+label)};
  const scope=(page,p)=>page.locator(`#message-timeline [data-preview-id="${p.id}"]`);
  async function checkImageViewer(p,other,mobile){
