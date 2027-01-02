@@ -167,7 +167,7 @@ templ appFragment(v view) {
 
 func appRouteAttrs(v view) templ.Attributes {
 	return templ.Attributes{
-		"data-shared-account":v.AccountFilter,"data-route-error":v.Text.NavFailed,"data-route-locale":v.Locale,"data-route-theme":v.Theme,"data-csrf":v.CSRF,
+		"data-image-context":strconv.FormatBool(v.ImageContextSupported),"data-shared-account":v.AccountFilter,"data-route-error":v.Text.NavFailed,"data-route-locale":v.Locale,"data-route-theme":v.Theme,"data-csrf":v.CSRF,
 		"data-open-drawer":v.initialDrawer(),"data-engine-id":v.EngineID,"data-event-cursor":v.EventCursor,"data-conversation-id":v.ChatID,"data-account-id":selectedAccountID(v),
 		"data-first-unread":v.FirstUnread,"data-focus-message":v.FocusMessage,"data-context-newer":strconv.FormatBool(v.ContextHasNewer),"data-context-missing":strconv.FormatBool(v.ContextMissing),"data-mock":strconv.FormatBool(v.Preview),
 	}
@@ -988,8 +988,8 @@ templ liveCopy(v view){
 <div id="oie-star-copy" hidden data-star={v.Text.StarMessage} data-unstar={v.Text.UnstarMessage} data-retry={v.Text.RetryStar} data-uncertain={v.Text.StarUncertain} data-storage={v.Text.StarStorageUnavailable}></div>
 <div id="oie-star-status" class="sr-only" role="status" aria-live="polite"></div>
 <p id="oie-star-storage-warning" class="oie-star-warning" role="status" hidden>{v.Text.StarStorageUnavailable}</p>
-<div id="oie-formatting-copy" hidden data-copy={v.Text.CopyOriginal} data-copied={v.Text.MessageCopied} data-failed={v.Text.CopyFailed}></div>
-<div id="oie-copy-status" class="sr-only" role="status" aria-live="polite"></div>
+<div id="oie-formatting-copy" hidden data-copy={v.Text.CopyOriginal}
+ data-copied={v.Text.MessageCopied} data-failed={v.Text.CopyFailed}></div>
 <div id="oie-preview-copy" hidden data-refresh-failed={v.Text.RefreshPreviewFailed} data-refresh-loading={v.Text.PreviewLoading} data-loading={v.Text.LoadingImage} data-image={v.Text.ImageView} data-not-downloaded={v.Text.ImageNotDownloaded} data-failed={v.Text.ImageDownloadFailed}></div>
 <div id="oie-live-copy" hidden data-reply-unavailable={v.Text.ReplyUnavailable} data-reply-preparing={v.Text.ReplyPreparing} data-reply-locked={v.Text.ReplyLocked} data-room-command-unknown={v.Text.RoomCommandUnknown} data-saving={v.Text.Saving} data-invalid-message={v.Text.InvalidMessage} data-pending={v.Text.PendingAcceptance} data-storage-unavailable={v.Text.DraftStorageUnavailable} data-locked={v.Text.DraftLocked} data-retry={v.Text.RetrySubmission} data-send={v.Text.Send} data-live-ready={v.Text.LiveReady} data-live-retry={v.Text.LiveRetry} data-live-connecting={v.Text.LiveConnecting} data-engine-changed={v.Text.EngineChanged} data-today={v.Text.Today}></div>
 }
@@ -1426,7 +1426,7 @@ templ messageMenuTrigger(v view,id string){
 }
 templ viewerSource(v view,m messageView){
 {{ position := messageTimelineTime(m.Message) }}
-<template data-viewer-source={m.Id}>
+<template data-viewer-source={m.Id} data-viewer-href={v.infoSourceHref(m.Message)}>
 <div class="oie-viewer-source" data-viewer-source-id={m.Id}>
 @profileAvatar(v,m.AccountId,v.messageAvatarAddress(m),avatar.Config{Name:m.Sender.DisplayName,Initials:initials(m.Sender.DisplayName),Size:avatar.SizeXS,Border:true,BorderColor:v.messageAvatarBorder(m)})
 <div class="oie-viewer-sender"><strong title={m.Sender.DisplayName}>{m.Sender.DisplayName}</strong><time data-viewer-date datetime={position.Format("2006-01-02T15:04:05Z07:00")}>{position.Format("2006-01-02 15:04")}</time></div>

@@ -9,7 +9,8 @@ function thumbnail(color,width=8,height=8){
  const crc=buffer=>{let value=0xffffffff;for(const b of buffer){value^=b;for(let n=0;n<8;n++)value=(value>>>1)^((value&1)?0xedb88320:0)}return(value^0xffffffff)>>>0};
  const chunk=(type,data)=>{const name=Buffer.from(type),size=Buffer.alloc(4),sum=Buffer.alloc(4);size.writeUInt32BE(data.length);sum.writeUInt32BE(crc(Buffer.concat([name,data])));return Buffer.concat([size,name,data,sum])};
  const header=Buffer.alloc(13);header.writeUInt32BE(width,0);header.writeUInt32BE(height,4);header[8]=8;header[9]=6;
- const stride=1+width*4,pixels=Buffer.alloc(height*stride);for(let y=0;y<height;y++)for(let x=0;x<width;x++)Buffer.from([...color,255]).copy(pixels,y*stride+1+x*4);
+ const stride=1+width*4,pixels=Buffer.alloc(height*stride);const rgba=Buffer.from([...color,255]);
+ for(let y=0;y<height;y++)pixels.fill(rgba,y*stride+1,(y+1)*stride);
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]);
 }(async()=>{
  const engine=id(1),account=id(2),chat=id(3),revision=id(4),streams=new Set();
@@ -81,9 +82,171 @@ function thumbnail(color,width=8,height=8){
  api.listen(0,'127.0.0.1');await once(api,'listening');
  const allocation=http.createServer();allocation.listen(0,'127.0.0.1');await once(allocation,'listening');const port=allocation.address().port;await new Promise(r=>allocation.close(r));
  const child=spawn(process.env.OIE_WEB_BINARY||path.resolve(__dirname,'../../bin/oie-preview-ui'),['--role','bff','--listen','127.0.0.1:'+port,'--engine-url','http://127.0.0.1:'+api.address().port],{stdio:['ignore','ignore','pipe']});
- const base='http://127.0.0.1:'+port,browser=await chromium.launch({headless:true}),errors=[],external=[],findings=[];
+ // Chromium replaces non-ASCII suggested filenames with "download" in the C locale.
+ const base='http://127.0.0.1:'+port,browser=await chromium.launch({headless:true,env:{...process.env,LC_ALL:'C.UTF-8'}}),errors=[],external=[],findings=[];
  const until=async(fn,label)=>{for(let i=0;i<180;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error('Timed out: '+label)};
  const scope=(page,p)=>page.locator(`#message-timeline [data-preview-id="${p.id}"]`);
+ async function checkImageViewer(p,other,mobile){
+  const context=await browser.newContext({
+   viewport:mobile?{width:390,height:844}:{width:1280,height:850},
+   hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce',
+  });
+  const activate=locator=>mobile?locator.tap():locator.click();
+  await context.addInitScript(()=>localStorage.setItem('oie.device.auto-image-downloads.v1','false'));
+  const page=await context.newPage(),errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  const opener=scope(page,p).locator('[data-preview-expand]').first();
+  const viewer=page.locator('#oie-image-viewer');
+  const viewport=viewer.locator('gs-media-viewport');
+  const image=viewport.locator('img');
+  const retry=viewer.locator('[data-viewer-action=retry]');
+  const originalRoute='**/ui/media/'+originalHash+'?download=*';
+  const ready=width=>until(()=>image.evaluate(img=>img.naturalWidth).then(w=>w===width),'image width '+width);
+  let releaseScript,releaseOriginal,requests=0;
+  const scriptGate=new Promise(resolve=>{releaseScript=resolve});
+  const originalGate=new Promise(resolve=>{releaseOriginal=resolve});
+  await page.route('**/assets/js/media-viewer.js',async route=>{await scriptGate;await route.continue()});
+  await page.route(originalRoute,async route=>{
+   requests++;
+   if(requests===1){await originalGate;await route.abort('internetdisconnected')}
+   else await route.continue();
+  });
+  try{
+   await page.goto(base+'/?account='+account+'&chat='+chat+'&lang=pt-BR&theme=dark');
+   await page.locator('#message-composer').fill('Rascunho da conversa');
+   await opener.scrollIntoViewIfNeeded();
+   await page.evaluate(()=>document.fonts.ready);
+   await page.waitForTimeout(250);
+   assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>e.name.includes('media-view'))),[]);
+   await page.evaluate(()=>{
+    const timeline=document.querySelector('#message-timeline'),composer=document.querySelector('#message-composer');
+    window.viewerFrames=[];
+    function sample(){
+     window.viewerFrames.push([timeline.scrollTop,...[timeline,composer].flatMap(el=>{
+      const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height];
+     })]);
+     window.viewerFrame=requestAnimationFrame(sample);
+    }
+    sample();
+   });
+   await activate(opener);
+   await viewer.waitFor({state:'visible'});
+   await ready(256);
+   releaseScript();
+   await until(()=>viewport.evaluate(el=>el.ready),'viewport loaded after first tap');
+   assert.equal(await viewer.locator('dialog').count(),0);
+   await viewport.focus();
+   await page.keyboard.press('+');
+   await until(()=>viewport.evaluate(el=>el.scale>1),'zoom on preview');
+   releaseOriginal();
+   await retry.waitFor();
+   assert.equal(await image.evaluate(img=>img.naturalWidth),256);
+   assert.equal(requests,1);
+   await activate(retry);
+   await ready(600);
+   assert.equal(requests,2);
+   assert(await viewport.evaluate(el=>el.scale>1),'zoom retained on decode');
+   await viewport.focus();
+   await page.keyboard.press('Home');
+   assert.equal(await viewport.evaluate(el=>el.scale),1);
+   await activate(viewer.locator('[data-viewer-action=tools]'));
+   await page.keyboard.press('Escape');
+   assert(await viewer.isVisible());
+   await viewer.locator('[data-viewer-tools]').waitFor({state:'hidden'});
+   if(mobile){
+    const before=await image.boundingBox();
+    await image.tap();
+    await viewer.locator('gs-media-viewer[data-immersive]').waitFor();
+    assert.deepEqual(await image.boundingBox(),before);
+    await image.tap();
+    await viewer.locator('gs-media-viewer:not([data-immersive])').waitFor();
+    const session=await context.newCDPSession(page);
+    const touch=(type,y)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:190,y}]:[]});
+    await touch('touchStart',300);
+    for(let y=330;y<=570;y+=30)await touch('touchMove',y);
+    await touch('touchEnd');
+    await viewer.waitFor({state:'hidden'});
+    // The first tap after a pull may have no compatibility click.
+    await opener.tap();
+    await viewer.waitFor({state:'visible'});
+    await ready(600);
+   }
+   await scope(page,p).evaluate(el=>el.replaceWith(el.cloneNode(true)));
+   await page.keyboard.press('Escape');
+   await viewer.waitFor({state:'hidden'});
+   await until(()=>opener.evaluate(el=>el===document.activeElement),'focus on replacement opener');
+   assert.equal(await page.locator('#message-composer').inputValue(),'Rascunho da conversa');
+   const frames=await page.evaluate(()=>{cancelAnimationFrame(window.viewerFrame);return window.viewerFrames});
+   assert(frames.length>3);
+   for(const frame of frames)frame.forEach((value,i)=>assert(Math.abs(value-frames[0][i])<=1,JSON.stringify([frames[0],frame])));
+   // A failed stylesheet can precede the custom element upgrade. The
+   // thumbnail's load handler must not clear the retry in either order.
+   const asset=mobile?'js/media-viewer.js':'media-viewer.css';
+   let attempts=0;
+   await page.route('**/assets/'+asset,route=>++attempts===1?route.abort():route.continue());
+   await page.reload();
+   await activate(opener);
+   await retry.waitFor();
+   assert.match(await viewer.locator('[data-viewer-feedback]').innerText(),/carregar os controles/);
+   await ready(256);
+   await activate(retry);
+   await ready(600);
+   assert.equal(attempts,2);
+   await page.keyboard.press('Escape');
+   await viewer.waitFor({state:'hidden'});
+   if(!mobile){
+    // Keep the selected item, but replace its original while decoding.
+    await page.reload();
+    let release;
+    const delayed=new Promise(resolve=>{release=resolve});
+    await page.route(originalRoute,async route=>{await delayed;await route.continue()});
+    const request=page.waitForRequest(originalRoute);
+    const aborted=page.waitForEvent('requestfailed',r=>r.url().includes(originalHash+'?download='));
+    await activate(opener);
+    await request;
+    const previous={...p};
+    Object.assign(p,{revisionId:id(997),fileHash:animatedHash,fileMimeType:'image/gif',fileSize:animated.length});
+    emit('message.preview_changed');
+    await ready(2);
+    release();
+    await aborted;
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.equal(await image.evaluate(img=>img.naturalWidth),2);
+    Object.assign(p,previous);
+    assert.deepEqual(errors,[]);
+    return;
+   }
+   await page.unroute(originalRoute);
+   // A delayed previous selection must never replace the current picture.
+   let resume;
+   const gate=new Promise(resolve=>{resume=resolve});
+   await page.route(originalRoute,async route=>{await gate;await route.continue()});
+   // A new document cannot reuse the decoded image from the retry.
+   await page.reload();
+   const pending=page.waitForRequest(originalRoute);
+   const cancelled=page.waitForEvent('requestfailed',r=>r.url().includes(originalHash+'?download='));
+   await activate(opener);
+   await pending;
+   await ready(256);
+   await viewer.locator('[data-viewer-action=close]').tap();
+   await viewer.waitFor({state:'hidden'});
+   await scope(page,other).locator('[data-preview-expand]').first().tap();
+   await ready(2);
+   resume();
+   await cancelled;
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   assert.equal(await image.evaluate(img=>img.naturalWidth),2);
+   await viewer.locator('[data-viewer-more]').tap();
+   const saving=page.waitForEvent('download');
+   await viewer.locator('[data-image-action=save]').tap();
+   const selected=await saving;
+   assert.equal(selected.suggestedFilename(),'animation21.gif');
+   assert.deepEqual(await fs.readFile(await selected.path()),animated);
+   await scope(page,other).evaluate(el=>el.remove());
+   await viewer.waitFor({state:'hidden'});
+   assert.deepEqual(errors,[]);
+  }finally{releaseScript();releaseOriginal();await context.close()}
+ }
  async function loadFromMessage(page, preview) {
   const row = page.locator('#message-timeline [data-message-id="' + preview.messageId + '"]');
   await row.locator('[data-message-menu-trigger]').click();
@@ -195,7 +358,7 @@ function thumbnail(color,width=8,height=8){
   await raw.locator('[data-preview-expand]').first().click();await until(async()=>await page.locator('#oie-image-viewer .oie-expanded-image').evaluate(img=>img.naturalWidth===600),'retained original expands');assert.equal(state.originalReads,1);assert(await page.locator('#oie-image-viewer').evaluate(el=>el.open));assert.equal(await page.locator('.oie-viewer-toolbar [data-viewer-info]').count(),1);assert.equal((await page.locator('[data-viewer-info]').textContent()).trim(),'');await page.locator('[data-viewer-info]').click();await page.locator('#oie-image-info').waitFor({state:'visible'});assert.equal(await page.locator('[data-image-source]').getAttribute('href'),previews[1].url);assert.equal(await page.locator('[data-image-type]').textContent(),'image/png');assert.equal((await page.locator('[data-image-size]').textContent()).replace(/\D/g,''),String(original.length));
   messages.push({...messages[0],id:id(900),revisionId:id(901),originalText:'A new actual message projection',createdAt:'2026-11-08T13:00:00Z'});emit('message.created');await until(async()=>await page.locator('[data-message-id="'+id(900)+'"]').count()===1,'new message while viewer open');assert(await page.locator('#oie-image-viewer').evaluate(el=>el.open));await page.keyboard.press('Escape');await page.locator('#oie-image-info').waitFor({state:'hidden'});assert(await page.locator('#oie-image-viewer').evaluate(el=>el.open));assert(await page.locator('[data-viewer-info]').evaluate(el=>document.activeElement===el));await page.keyboard.press('Escape');await until(async()=>!(await page.locator('#oie-image-viewer').evaluate(el=>el.open)),'viewer closes');await until(async()=>await raw.locator('[data-preview-expand]').first().evaluate(el=>document.activeElement===el),'viewer restores surviving opener');assert.equal(await page.locator('#message-composer').inputValue(),draft);
   findings.push('Load image retains only after an explicit request; expansion fetches the cached original and survives a new message, restoring focus on Escape');
-  const supplied=scope(page,previews[2]);await supplied.locator('[data-preview-expand]').first().click();assert(await page.locator('#oie-image-viewer').evaluate(el=>el.open));await page.waitForTimeout(100);await page.locator('[data-viewer-info]').click();await page.locator('#oie-image-info').waitFor({state:'visible'});await page.locator('[data-image-source]').focus();assert(await page.locator('[data-image-source]').evaluate(el=>document.activeElement===el));await until(()=>previews[2].downloadState==='ready','supplied thumbnail explicit original');await until(async()=>await page.locator('#oie-image-viewer .oie-expanded-image').getAttribute('src')==='/ui/media/'+originalHash+'?original=1','supplied image expansion');assert(await page.locator('[data-image-source]').evaluate(el=>document.activeElement===el));await page.locator('#oie-image-info').waitFor({state:'visible'});assert.equal(await page.locator('[data-image-type]').textContent(),'image/png');await page.keyboard.press('Escape');await page.locator('#oie-image-info').waitFor({state:'hidden'});assert(await page.locator('#oie-image-viewer').evaluate(el=>el.open));await page.keyboard.press('Escape');assert.equal(state.downloads,2);
+  const supplied=scope(page,previews[2]);await supplied.locator('[data-preview-expand]').first().click();assert(await page.locator('#oie-image-viewer').evaluate(el=>el.open));await page.waitForTimeout(100);await page.locator('[data-viewer-info]').click();await page.locator('#oie-image-info').waitFor({state:'visible'});await page.locator('[data-image-source]').focus();assert(await page.locator('[data-image-source]').evaluate(el=>document.activeElement===el));await until(()=>previews[2].downloadState==='ready','supplied thumbnail explicit original');await until(async()=>await page.locator('#oie-image-viewer .oie-expanded-image').evaluate(img=>img.naturalWidth===600&&img.src.startsWith('blob:')),'supplied image expansion');assert(await page.locator('[data-image-source]').evaluate(el=>document.activeElement===el));await page.locator('#oie-image-info').waitFor({state:'visible'});assert.equal(await page.locator('[data-image-type]').textContent(),'image/png');await page.keyboard.press('Escape');await page.locator('#oie-image-info').waitFor({state:'hidden'});assert(await page.locator('#oie-image-viewer').evaluate(el=>el.open));await page.keyboard.press('Escape');assert.equal(state.downloads,2);
   findings.push('Expanding an automatic small thumbnail explicitly requests the missing original');
   state.failNext=true;const failed=scope(page,previews[3]);await loadFromMessage(page,previews[3]);await until(async()=>await failed.locator('.oie-preview-status').textContent()==='The image could not be downloaded. Try again.','failed download visible');assert.equal(state.downloads,3);state.failNext=false;await loadFromMessage(page,previews[3]);await until(()=>previews[3].downloadState==='ready','failed image retry');assert.equal(state.downloads,4);
   findings.push('A failed original download reports a localized error and supports a safe retry');
@@ -370,6 +533,14 @@ function thumbnail(color,width=8,height=8){
   emit('message.preview_changed');
   await until(()=>gifImage.evaluate((img,hash)=>img.complete && img.currentSrc.endsWith(hash+'?original=1'),animatedHash),'restored original can animate after failure');
   await retryContext.close();
-  console.log('PASS: lazy automatic/device-controlled image downloads, structured cards, expansion, safe retries, focus/drafts, no provider browser requests and own alignment');
+  state.room=false;
+  await checkImageViewer(previews[1],gif,true);
+  await checkImageViewer(previews[1],gif,false);
+  await require('./fixtures/image-gestures.cjs')({browser,scope,photo:previews[1],thumbnail,until,
+   url:base+'/?account='+account+'&chat='+chat+'&lang=en'});
+  previews[1].title='Férias na praia.png';
+  await require('./fixtures/image-actions.cjs')({browser,scope,photo:previews[1],gif,original,animated,
+   url:base+'/?account='+account+'&chat='+chat+'&lang=en'});
+  console.log('PASS: lazy automatic/device-controlled image downloads, structured cards, image viewer actions, safe retries, focus/drafts, no provider browser requests and own alignment');
  }finally{await browser.close();child.kill('SIGTERM');for(const stream of streams)stream.end();api.closeAllConnections();await new Promise(r=>api.close(r))}
 })().catch(error=>{console.error(error);process.exitCode=1});

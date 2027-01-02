@@ -720,6 +720,25 @@ paths:
         '404': {description: Room unavailable in the selected account.}
         '409': {description: Engine changed.}
         '503': {description: Engine unavailable.}
+  /ui/image-context:
+    get:
+      operationId: getBrowserImageContext
+      tags: [Messages]
+      summary: Read a conversation image window for the viewer
+      description: Returns scoped presentation metadata and local thumbnail paths for at most eight images on each side of the selection.
+      parameters:
+      - {in: query, name: engineId, required: true, description: Active engine., schema: {type: string, format: uuid}}
+      - {in: query, name: accountId, required: true, description: Source account., schema: {type: string, format: uuid}}
+      - {in: query, name: conversationId, required: true, description: Source conversation., schema: {type: string, format: uuid}}
+      - {in: query, name: previewId, required: true, description: Selected preview or edge cursor., schema: {type: string, format: uuid}}
+      - {in: query, name: direction, required: true, description: Requested page., schema: {type: string, enum: [around, older, newer]}}
+      - {in: query, name: lang, description: Display locale., schema: {type: string}}
+      - {in: query, name: theme, description: Display theme., schema: {type: string}}
+      responses:
+        '200': {description: Inert image metadata, content: {text/html: {schema: {type: string}}}}
+        '400': {description: Invalid scope or direction.}
+        '410': {description: The engine no longer exposes this preview in the requested scope.}
+        '503': {description: Image window temporarily unavailable.}
   /ui/api/v1/previews/{id}:
     parameters:
     - {in: path, name: id, required: true, description: Scoped resource identity., schema: {type: string, format: uuid}}

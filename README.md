@@ -9,10 +9,10 @@ provenance are documented in [Branding](docs/branding.md).
 The alpha targets one owner with multiple protocol accounts. Device sync remains
 planned.
 
-The current release candidate is **v0.0.1-rc.67**. Desktop downloads include
+The current release candidate is **v0.0.1-rc.68**. Desktop downloads include
 corresponding source archives and updated third-party license notices.
-See the [release notes](docs/releases/v0.0.1-rc.67.md) and
-[GitHub Releases](https://github.com/araihu/oie/releases/tag/v0.0.1-rc.67).
+See the [release notes](docs/releases/v0.0.1-rc.68.md) and
+[GitHub Releases](https://github.com/araihu/oie/releases/tag/v0.0.1-rc.68).
 
 - [Desktop installation on macOS and Linux](docs/installation.md#desktop-installation-on-macos-and-linux)
 - [Live browser setup and development accounts](docs/live-preview.md)
@@ -136,7 +136,7 @@ registration returns its original result; changing its payload with that key
 returns 409. Use a new UUIDv7 for a new logical operation. Set `OIECTL_SERVER` or
 `--server` to use another engine.
 
-Arai Hû's [oapi-cli-gen](https://github.com/araihu/oapi-cli-gen) generates the
+Arai Hû's [oapi-cli-gen](https://go.araihu.com/oapi-cli-gen) v0.2.0 generates the
 standalone [CLI module](cli). The overlay sets the command names. Run
 `bin/oiectl messages send --help` to see its flags, or open the
 [command reference](docs/installation.md#oiectl-commands) for the full list.

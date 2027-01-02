@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Oie Engine API
-  version: 0.48.0
+  version: 0.49.0
   description: >-
     Native engine API for account metadata, XMPP connections, text conversations, reply composition, explicit room sessions, durable message
     acceptance, and replayable SSE. Credentials are write-only and stored only by the owning engine. All timestamps
@@ -401,6 +401,51 @@ paths:
                 $ref: '#/components/schemas/SharedContentPage'
         '400':
           $ref: '#/components/responses/Invalid'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/shared-content/image-context:
+    get:
+      tags: [SharedContent]
+      operationId: getImageContext
+      summary: Browse the images surrounding a retained message preview
+      description: >-
+        Resolve previewId in this engine, account and conversation by its canonical
+        message and exact URL. Only retained, visible, indexed image references
+        participate. Order by timeline milliseconds then shared reference ID,
+        ascending, including ties within a message. Around includes the anchor and
+        up to limit items on each side. For older or newer, use the corresponding
+        edge preview ID as the exclusive cursor. The engine looks up its current
+        position in the same scope and returns the closest limit items on that side
+        in ascending order. Missing, withdrawn or out-of-scope anchors and cursors
+        return 404. A visible preview awaiting indexing returns an empty pending
+        window. Pending results can gain items on either side. Refresh around the
+        selected preview after changes. No read receipts, original downloads or
+        history retrieval. Only returned images may register preview metadata.
+      parameters:
+      - {name: engineId, in: query, required: true, description: Owning engine., schema: {$ref: '#/components/schemas/ID'}}
+      - {name: accountId, in: query, required: true, description: Owning account., schema: {$ref: '#/components/schemas/ID'}}
+      - {name: conversationId, in: query, required: true, description: Owning conversation., schema: {$ref: '#/components/schemas/ID'}}
+      - {name: previewId, in: query, required: true, description: Selected image preview or exclusive edge cursor., schema: {$ref: '#/components/schemas/ID'}}
+      - name: direction
+        in: query
+        description: Read around the selection or beyond a validated edge.
+        schema: {type: string, enum: [around, older, newer], default: around}
+      - name: limit
+        in: query
+        description: Maximum neighbors per requested direction.
+        schema: {type: integer, minimum: 1, maximum: 20, default: 8}
+      responses:
+        '200':
+          description: Chronological image window with source stars and indexing progress
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ImageContext'}
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
         '404':
           $ref: '#/components/responses/NotFound'
         '503':
@@ -946,7 +991,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ChatNavigation'
               example:
-                engine: {id: '019a5df0-0000-7000-8000-000000000003', role: local, apiVersion: '0.48.0', eventCursor: '019a5df0-0000-7000-8000-000000000003:1'}
+                engine: {id: '019a5df0-0000-7000-8000-000000000003', role: local, apiVersion: '0.49.0', eventCursor: '019a5df0-0000-7000-8000-000000000003:1'}
                 accounts: {items: []}
                 inbox: {items: []}
         '400':
@@ -4842,6 +4887,7 @@ components:
           - 0.46.0
           - 0.47.0
           - 0.48.0
+          - 0.49.0
         omemoEnabled:
           type: boolean
           description: The owning engine has an OMEMO profile. Hosted engines keep its private keys on the server.
@@ -5938,6 +5984,25 @@ components:
           type: integer
           format: int64
           minimum: 0
+    ImageContext:
+      example: {items: [], hasOlder: false, hasNewer: false, indexing: {state: pending, indexedMessages: 0, totalMessages: 1}}
+      type: object
+      description: A bounded window of image references with preview and source-message star. No inferred totals.
+      additionalProperties: false
+      required: [items, hasOlder, hasNewer, indexing]
+      properties:
+        items:
+          type: array
+          maxItems: 41
+          items: {$ref: '#/components/schemas/SharedContentItem'}
+        hasOlder:
+          type: boolean
+          description: More indexed images before this window. False when older was not requested.
+        hasNewer:
+          type: boolean
+          description: More indexed images after this window. False when newer was not requested.
+        indexing:
+          $ref: '#/components/schemas/SharedContentIndexing'
     SharedContentPage:
       type: object
       description: Bounded shared-content page. Image previews and originals retain their independent hashes and states.

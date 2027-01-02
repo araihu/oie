@@ -398,7 +398,10 @@
   'shared-content-scroll':'shared','shared-search-results':'shared','favorites-results':'favorites','account-workspace':'accounts',
   'appearance-settings':'appearance','scheduled-results':'scheduled','schedule-editor':'schedule-editor','message-timeline':'timeline',
  };
- function fragment(kind){return fragments[kind]||'app'}
+ function fragment(kind,source=false){
+  if(source)return kind==='conversation-pane'?'source-pane':'source';
+  return fragments[kind]||'app';
+ }
  function applyAppearance(mode, history=false){
   const root=document.documentElement;
   root.dataset.mode=mode;
@@ -597,7 +600,7 @@
    url.searchParams.has('message')&&url.searchParams.has('chat');
   const sourceInPane=source&&conversationRoute(url);
   const kind=sourceInPane?'conversation-pane':node.matches('a[data-oie-navigation-item]')||source?routeID:scoped||(pane?'conversation-pane':!form&&node.matches('a[data-filter],a[data-inbox-page-link]')?inboxID:'oie-app');
-  node.setAttribute('hx-boost','true');node.setAttribute('hx-target','#'+kind);node.setAttribute('hx-select',selectFor(kind));node.setAttribute('hx-swap',swapFor(kind));node.setAttribute(node.id==='favorites-search-form'?'hx-replace-url':'hx-push-url','true');node.setAttribute('hx-headers',JSON.stringify({'X-Oie-Fragment':sourceInPane?'source-pane':source?'source':fragment(kind)}));
+  node.setAttribute('hx-boost','true');node.setAttribute('hx-target','#'+kind);node.setAttribute('hx-select',selectFor(kind));node.setAttribute('hx-swap',swapFor(kind));node.setAttribute(node.id==='favorites-search-form'?'hx-replace-url':'hx-push-url','true');node.setAttribute('hx-headers',JSON.stringify({'X-Oie-Fragment':fragment(kind,source)}));
  }if(process)window.htmx?.process(root);}
  // The list and its scroll anchor are still mounted on narrow screens. Dispose
  // chat-owned work just as a pane swap does, without fetching a hidden timeline.
@@ -1214,7 +1217,7 @@
   if(ctx.sourceElement?.id==='shared-content-search'&&sharedFields()===ctx.oieSharedFields)syncSharedAccount(new URL(currentURL).searchParams);
   showError(ctx);
  });
- function go(value,{history=false,latest=false,workspace,noInboxReuse=false}={}){
+ function go(value,{history=false,latest=false,workspace,noInboxReuse=false,sourceMessage=false}={}){
   const url=new URL(value,location.href);if(url.origin!==location.origin||!['/','/search'].includes(url.pathname)||!window.htmx){location.assign(url.href);return}
   const targetSettings = url.searchParams.get('open') === 'settings';
   const leavingSettings = new URL(currentURL).searchParams.get('open') === 'settings' && !url.searchParams.has('open');
@@ -1230,7 +1233,8 @@
   const themeChanged=history&&sameRoute(url,['theme','open'])&&url.searchParams.get('theme')!==document.documentElement.dataset.mode&&url.searchParams.has('theme');
   const current=new URL(currentURL),section=route=>route.searchParams.get('section')||'chats';
   const sectionChanged=url.pathname==='/'&&current.pathname==='/'&&section(url)!==section(current);
-  const kind=workspace||(themeChanged?'appearance-settings':scopedKind(url,null,latest))||
+  const sourceInPane=sourceMessage&&conversationRoute(url);
+  const kind=sourceMessage?(sourceInPane?'conversation-pane':routeID):workspace||(themeChanged?'appearance-settings':scopedKind(url,null,latest))||
    (listChanged&&inboxRoute(url)?inboxID:conversationRoute(url)?'conversation-pane':sectionChanged?routeID:'oie-app');
   const requestURL=kind===inboxID?inboxURL(url):new URL(url);
   if(['chat-info-content','message-timeline'].includes(kind)&&!requestURL.searchParams.has('chat'))requestURL.searchParams.set('chat',document.body.dataset.conversationId);
@@ -1240,7 +1244,7 @@
   }
   if(kind==='appearance-settings')runtime.mountRegion('settings');
   if(history)historyRequest=requestURL.href;
-  return window.htmx.ajax('GET',requestURL.pathname+requestURL.search,{source:app(),target:document.getElementById(kind),swap:swapFor(kind),select:selectFor(kind),push:history||latest&&url.href===currentURL?'false':url.pathname+url.search,headers:{'X-Oie-Fragment':fragment(kind),...(noInboxReuse?{'X-Oie-Inbox-Cursor':''}:{}),...(history?{'HX-History-Restore-Request':'true'}:{})}});
+  return window.htmx.ajax('GET',requestURL.pathname+requestURL.search,{source:app(),target:document.getElementById(kind),swap:swapFor(kind),select:selectFor(kind),push:history||latest&&url.href===currentURL?'false':url.pathname+url.search,headers:{'X-Oie-Fragment':fragment(kind,sourceMessage),...(noInboxReuse?{'X-Oie-Inbox-Cursor':''}:{}),...(history?{'HX-History-Restore-Request':'true'}:{})}});
  }
  // Turn an implicitly selected desktop conversation into an addressable one
  // before a command can remove its row from the current list. This is the same

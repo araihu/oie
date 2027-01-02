@@ -6,8 +6,8 @@ require (
 	filippo.io/age v1.3.2
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/a-h/templ v0.3.1118
-	github.com/araihu/goshtoso v0.6.5
-	github.com/araihu/margo v0.0.36
+	github.com/araihu/goshtoso v0.6.6
+	github.com/araihu/margo v0.0.37
 	github.com/blevesearch/bleve/v2 v2.6.1
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/getkin/kin-openapi v0.152.0

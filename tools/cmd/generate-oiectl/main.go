@@ -9,7 +9,7 @@ import (
 	"go/format"
 	"os"
 
-	"github.com/araihu/oapi-cli-gen/generator"
+	"go.araihu.com/oapi-cli-gen/generator"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/mod/modfile"
 )

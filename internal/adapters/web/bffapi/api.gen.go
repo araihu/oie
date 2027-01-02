@@ -354,6 +354,27 @@ func (e ResetBrowserEngineDataFormdataBodyConfirmation) Valid() bool {
 	}
 }
 
+// Defines values for GetBrowserImageContextParamsDirection.
+const (
+	Around GetBrowserImageContextParamsDirection = "around"
+	Newer  GetBrowserImageContextParamsDirection = "newer"
+	Older  GetBrowserImageContextParamsDirection = "older"
+)
+
+// Valid indicates whether the value is a known member of the GetBrowserImageContextParamsDirection enum.
+func (e GetBrowserImageContextParamsDirection) Valid() bool {
+	switch e {
+	case Around:
+		return true
+	case Newer:
+		return true
+	case Older:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetBrowserMessageEditTargetParamsLang.
 const (
 	GetBrowserMessageEditTargetParamsLangEn   GetBrowserMessageEditTargetParamsLang = "en"
@@ -1440,6 +1461,33 @@ type StreamWorkspaceEventsParams struct {
 	// LastEventID Last received event ID. Takes precedence over the query cursor.
 	LastEventID *string `json:"Last-Event-ID,omitempty"`
 }
+
+// GetBrowserImageContextParams defines parameters for GetBrowserImageContext.
+type GetBrowserImageContextParams struct {
+	// EngineId Active engine.
+	EngineId openapi_types.UUID `form:"engineId" json:"engineId"`
+
+	// AccountId Source account.
+	AccountId openapi_types.UUID `form:"accountId" json:"accountId"`
+
+	// ConversationId Source conversation.
+	ConversationId openapi_types.UUID `form:"conversationId" json:"conversationId"`
+
+	// PreviewId Selected preview or edge cursor.
+	PreviewId openapi_types.UUID `form:"previewId" json:"previewId"`
+
+	// Direction Requested page.
+	Direction GetBrowserImageContextParamsDirection `form:"direction" json:"direction"`
+
+	// Lang Display locale.
+	Lang *string `form:"lang,omitempty" json:"lang,omitempty"`
+
+	// Theme Display theme.
+	Theme *string `form:"theme,omitempty" json:"theme,omitempty"`
+}
+
+// GetBrowserImageContextParamsDirection defines parameters for GetBrowserImageContext.
+type GetBrowserImageContextParamsDirection string
 
 // ResolveBrowserDraftLinkPreviewParams defines parameters for ResolveBrowserDraftLinkPreview.
 type ResolveBrowserDraftLinkPreviewParams struct {
