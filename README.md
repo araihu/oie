@@ -136,7 +136,7 @@ registration returns its original result; changing its payload with that key
 returns 409. Use a new UUIDv7 for a new logical operation. Set `OIECTL_SERVER` or
 `--server` to use another engine.
 
-Arai Hû's [oapi-cli-gen](https://github.com/araihu/oapi-cli-gen) generates the
+Arai Hû's [oapi-cli-gen](https://go.araihu.com/oapi-cli-gen) v0.2.0 generates the
 standalone [CLI module](cli). The overlay sets the command names. Run
 `bin/oiectl messages send --help` to see its flags, or open the
 [command reference](docs/installation.md#oiectl-commands) for the full list.

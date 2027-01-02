@@ -121,9 +121,10 @@ def package_source(output, version, env):
             modules.update(run("go", "-C", "cli", "list", "-mod=readonly", "-deps", "-f", packages,
                                "./cmd/oiectl", capture=True, env=target).split())
         # The generator's runtime and templates are copied into the CLI tree.
-        generator = "github.com/araihu/oapi-cli-gen"
-        pin = run("go", "-C", "tools", "list", "-mod=readonly", "-m", "-f", "{{.Version}}", generator, capture=True, env=env)
-        modules.add(f"{generator}@{pin}")
+        # A previous release may still use the original GitHub module path.
+        generator, = run("go", "-C", "tools", "list", "-mod=readonly", "-m", "-f",
+                         "{{.Path}}@{{.Version}}", ".../oapi-cli-gen", capture=True, env=env).split()
+        modules.add(generator)
         for module in sorted(modules):
             data = json.loads(run("go", "-C", "cli", "mod", "download", "-json", module, capture=True, env=env))
             path = re.sub(r"[A-Z]", lambda match: "!" + match[0].lower(), data["Path"])

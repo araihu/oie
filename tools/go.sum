@@ -77,8 +77,6 @@ github.com/antlr4-go/antlr/v4 v4.13.1 h1:SqQKkuVZ+zWkMMNkjy5FZe5mr5WURWnlpmOuzYW
 github.com/antlr4-go/antlr/v4 v4.13.1/go.mod h1:GKmUxMtwp6ZgGwZSva4eWPC5mS6vUAmOABFgjdkM7Nw=
 github.com/araihu/muamba v0.0.6 h1:dyXHGLoh7YNmLBKWHuFae77kTEj+xev/N5YMb6G3yZU=
 github.com/araihu/muamba v0.0.6/go.mod h1:7aymWYw4g+NDhWnqulbVJDGZMg+pLga5w8fe1YNudZ4=
-github.com/araihu/oapi-cli-gen v0.1.0 h1:9NVSfiNUsv0rncE0srAZ+2iDYwB54oFmN+T2Fr420eQ=
-github.com/araihu/oapi-cli-gen v0.1.0/go.mod h1:BpdyfgfJjuaJsII9fwS8Ad9rer581rdqX2QEkegqSz0=
 github.com/armon/go-socks5 v0.0.0-20160902184237-e75332964ef5 h1:0CwZNZbxp69SHPdPJAN/hZIm0C4OItdklCFmMRWYpio=
 github.com/armon/go-socks5 v0.0.0-20160902184237-e75332964ef5/go.mod h1:wHh0iHkYZB8zMSxRWpUBQtwG5a7fFgvEO+odwuTv2gs=
 github.com/atomicgo/cursor v0.0.1/go.mod h1:cBON2QmmrysudxNBFthvMtN32r3jxVRIvzkUiF/RuIk=
@@ -555,6 +553,8 @@ github.com/zeebo/xxh3 v1.1.0 h1:s7DLGDK45Dyfg7++yxI0khrfwq9661w9EN78eP/UZVs=
 github.com/zeebo/xxh3 v1.1.0/go.mod h1:IisAie1LELR4xhVinxWS5+zf1lA4p0MW4T+w+W07F5s=
 gitlab.com/digitalxero/go-conventional-commit v1.0.7 h1:8/dO6WWG+98PMhlZowt/YjuiKhqhGlOCwlIV8SqqGh8=
 gitlab.com/digitalxero/go-conventional-commit v1.0.7/go.mod h1:05Xc2BFsSyC5tKhK0y+P3bs0AwUtNuTp+mTpbCU/DZ0=
+go.araihu.com/oapi-cli-gen v0.2.0 h1:uZRMtWtrcOqK0CqqSpmHC8MGTfTg3pepGwnoi6RG9Go=
+go.araihu.com/oapi-cli-gen v0.2.0/go.mod h1:k6dDi4YdHKUqoL4anE0EJOlqlANOjjfNrU6ytLZt65I=
 go.digitalxero.dev/go-msi v0.6.1 h1:NbD0yKptEp34+gfViFW0rU7/LGGQ+SbiL3NBqv7PH/Y=
 go.digitalxero.dev/go-msi v0.6.1/go.mod h1:35kwoGr7xw3X4JQdNLZLsKozJiuQgLCNbadpE9dNZEk=
 go.digitalxero.dev/go-msix v1.0.1 h1:lsDicuHolFn84ZLuQljtjH2ybDaJRcAckHj/mD7TFW8=

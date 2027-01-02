@@ -135,7 +135,7 @@ image includes the Debian copyright file at
 
 ## Generated command-line client
 
-The runtime and templates copied into `oiectl` by `araihu/oapi-cli-gen`
+The runtime and templates copied into `oiectl` by `go.araihu.com/oapi-cli-gen`
 are available under MIT. The desktop archives carry its license at
 `licenses/oapi-cli-gen/LICENSE`. The standalone CLI module carries the same text in
 [`cli/internal/cliruntime/LICENSE`](cli/internal/cliruntime/LICENSE).
