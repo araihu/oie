@@ -139,13 +139,14 @@ original bytes, including animation. Cancelling leaves the zoom unchanged.
 
 | Upstream change | Commit | Go version pin |
 | --- | --- | --- |
-| [Goshtoso #407](https://github.com/araihu/goshtoso/pull/407) | `1ce8a050ae55039adb4c73bdd2600e38f1a763ef` | `v0.6.6-0.20261231152803-1ce8a050ae55` |
-| [Margo #123](https://github.com/araihu/margo/pull/123) | `8b51ddc658fffbeaec87b590b29ec282661218e3` | `v0.0.37-0.20261231153845-8b51ddc658ff` |
+| [Goshtoso v0.6.6](https://github.com/araihu/goshtoso/releases/tag/v0.6.6) | `e72c2981bfbd302994abf80ee35311fe3eb76686` | `v0.6.6` |
+| [Margo #123](https://github.com/araihu/margo/pull/123) | `2e3ecd4c3721587edbb48081f2c875012e47563c` | `v0.0.37-0.20270102073646-2e3ecd4c3721` |
 
-A fresh Go module with `GOWORK=off` resolved both commits without replacements.
-It rendered a host-dialog viewer and a Margo chat message, and passed the
-Goshtoso mediaviewer and mediaviewport tests. The graph retained App Shells
-v0.1.9 and Charts v0.0.5. Move both pins to compatible releases when available.
+An isolated Go consumer with `GOWORK=off` resolved the released Goshtoso
+module and the Margo commit without replacements. A standalone document
+with an image and a Mermaid diagram included the viewer script and stylesheet
+once each. Margo still uses App Shells v0.1.9 and Charts v0.0.5. Replace the
+Margo pseudo-version with a release containing Margo #123 before releasing Oiê.
 
 ### Local opening comparison
 
