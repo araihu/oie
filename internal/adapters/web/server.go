@@ -749,6 +749,8 @@ type copy struct {
 	AccountExists, EngineChanged, LiveConnecting, LiveReady, LiveRetry                                                                                                   string
 	QueueHelp, DraftStorageUnavailable, DraftLocked, MessageUnavailable                                                                                                  string
 	MediaUnavailable, NativeError, NewerHistory, ShowPassword, ChooseOption                                                                                              string
+	ImageShare, ImageCopy, ImageCopied, ImageCopyFailed, ImagePreparing                                                                                                  string
+	ImageShareFailed, ImageShareCancelled, ImageSaveCancelled, ImageSaved, ImageSaveStarted                                                                              string
 	ImageFullscreen, ImageExitFullscreen, ImageTools, ImageZoomLevel, ImageFit, ImageWidth, ImageHeight                                                                  string
 	ImageActual, ImageLeft, ImageRight, ImageUp, ImageDown, ImageControlsFailed                                                                                          string
 	PreviewLoading, PreviewUnavailable, LoadImage, LoadingImage, OpenImage, ImageView, ImageDownloadFailed, ImageTooLarge, ImageBlocked, ImageUnsupported, ImageNotFound string

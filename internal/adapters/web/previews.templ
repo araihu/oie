@@ -68,7 +68,12 @@ if v.PreviewScope!="" && !v.SharedCard {
 }
 
 templ imageViewer(v view){
-<div data-image-viewer data-script={mediaviewer.ScriptURL} data-styles={mediaviewer.StylesURL} data-controls-failed={v.Text.ImageControlsFailed} x-data="{viewerActive:false,viewerUrl:'',viewerFilename:'',viewerMime:'',viewerSize:''}">
+<div data-image-viewer data-script={mediaviewer.ScriptURL} data-styles={mediaviewer.StylesURL} data-controls-failed={v.Text.ImageControlsFailed}
+ data-preparing={v.Text.ImagePreparing} data-copied={v.Text.ImageCopied} data-copy-failed={v.Text.ImageCopyFailed}
+ data-share-failed={v.Text.ImageShareFailed} data-share-cancelled={v.Text.ImageShareCancelled}
+ data-save-failed={v.Text.SharedActionFailed} data-save-cancelled={v.Text.ImageSaveCancelled}
+ data-saved={v.Text.ImageSaved} data-download-started={v.Text.ImageSaveStarted}
+ x-data="{viewerActive:false,viewerDetailsOnly:false,viewerTarget:'',viewerCanCopy:false,viewerCanShare:false,viewerReady:false,viewerBusy:false,viewerFeedback:'',viewerUrl:'',viewerFilename:'',viewerMime:'',viewerSize:''}">
 @modal.Dialog(modal.DialogConfig{ID:"oie-image-viewer",Title:v.Text.ImageView,HeaderContent:templ.NopComponent,Content:imageViewerContent(v),FullscreenMobile:true})
 </div>
 }
@@ -108,6 +113,28 @@ templ imageInfoContent(v view){
 templ imageMenuTrigger(v view,id string){
 @button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithRootClass("oie-menu-chevron"),button.WithAttrs(templ.Attributes{"data-image-menu-trigger":id,"aria-label":v.Text.ImageActions,"title":v.Text.ImageActions})){@glyph(heroicons.Icon16SolidChevronDown)}
 }
+templ imageActionsTrigger(v view){
+@button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithRootClass("oie-image-actions-trigger"),button.WithAttrs(templ.Attributes{"data-viewer-more":"","aria-label":v.Text.ImageActions,"title":v.Text.ImageActions,"x-on:keydown.escape.stop":"handleEscape($event)"})){
+@glyph(heroicons.Icon16SolidEllipsisHorizontal)
+}
+}
+
+templ imageViewerAction(name,label,show,disabled string){
+@button.Button(button.WithType("button"),button.WithAppearance(button.AppearancePlain),button.WithAttrs(templ.Attributes{"data-image-action":name,"x-show":show,"x-bind:disabled":disabled})){
+{label}
+}
+}
+
+templ imageActionsContent(v view){
+<div class="oie-image-actions" x-on:keydown.escape.stop="handleEscape($event)">
+@imageViewerAction("copy",v.Text.ImageCopy,"viewerCanCopy","viewerBusy || !viewerReady")
+@imageViewerAction("save",v.Text.SaveOriginalImage,"!viewerDetailsOnly","viewerBusy || !viewerReady")
+@imageViewerAction("source",v.Text.SharedGoToMessage,"viewerTarget","viewerBusy")
+@imageViewerAction("share",v.Text.ImageShare,"viewerCanShare","viewerBusy")
+<p role="status" data-image-action-status x-text="viewerFeedback"></p>
+</div>
+}
+
 templ imageViewerHeader(v view){
 <header class="oie-viewer-header">
 <div class="oie-viewer-identity" data-viewer-identity></div>
@@ -115,6 +142,9 @@ templ imageViewerHeader(v view){
 @starButton(v,"")
 <template x-if="viewerActive">
 @popover.Popover(popover.Config{ID:"oie-image-info-popover",Trigger:imageInfoTrigger(v),Content:imageInfoContent(v),Placement:popover.PlacementBottomEnd,Role:"dialog",Label:v.Text.ImageInfo,PanelClass:"oie-image-info-panel",TrapFocus:true})
+</template>
+<template x-if="viewerActive">
+@popover.Popover(popover.Config{ID:"oie-image-actions-popover",Trigger:imageActionsTrigger(v),Content:imageActionsContent(v),Placement:popover.PlacementBottomEnd,Role:"dialog",Label:v.Text.ImageActions,PanelClass:"oie-image-actions-panel",TrapFocus:true})
 </template>
 </div>
 </header>

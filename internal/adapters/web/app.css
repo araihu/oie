@@ -460,6 +460,12 @@ html[data-sidebar-collapsed] .oie-list-account{display:flex}
 #oie-image-media:not([data-loaded]) [data-viewer-bottom]{position:absolute;inset:auto 0 16px;text-align:center}
 #oie-image-media [data-viewer-action=close]{min-width:44px;min-height:44px}
 .oie-image-info-trigger{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:8px;border-radius:50%;color:var(--oie-muted)}
+.oie-image-actions-panel{width:min(17rem,calc(100vw - 32px));max-height:min(65dvh,22rem);overflow:auto;overscroll-behavior:contain;padding:6px;background:var(--oie-raised);border-color:var(--oie-border);color:var(--oie-text)}
+.oie-image-actions button{display:flex;justify-content:flex-start;width:100%;min-height:44px;text-align:start;padding:10px 12px;color:inherit}
+.oie-image-actions button:disabled{opacity:.55}
+.oie-image-actions button:enabled:hover{background:var(--oie-selected)}
+.oie-image-actions [role=status]{font-size:13px;line-height:1.4;padding:6px 12px;white-space:normal}
+.oie-image-actions [role=status]:empty{padding:0}
 .oie-image-info-panel{width:min(320px,calc(100vw - 64px));max-height:min(32dvh,240px);overflow:auto;padding:14px;color:var(--oie-text);background:var(--oie-raised);border-color:var(--oie-border)}
 
 .oie-avatar-stack{display:inline-grid;vertical-align:middle}
@@ -545,9 +551,10 @@ p.oie-plain-fallback{margin:0}
 .oie-viewer-source{display:flex;align-items:center;gap:9px;min-width:0}
 .oie-viewer-sender{min-width:0;display:flex;flex-direction:column;gap:2px}
 .oie-viewer-sender strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.oie-viewer-sender time{font-size:11px;color:#eee}
+.oie-viewer-sender time{font-size:11px;color:#eee;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:380px){.oie-viewer-source>:first-child{display:none}}
 .oie-viewer-toolbar{display:flex;gap:3px;align-items:center;flex-shrink:0}
-#oie-image-media .oie-viewer-toolbar :is(.oie-star-message,.oie-image-info-trigger){min-width:44px;min-height:44px;padding:10px;border:0;color:inherit}
+#oie-image-media .oie-viewer-toolbar :is(.oie-star-message,.oie-image-info-trigger,.oie-image-actions-trigger){min-width:44px;min-height:44px;padding:10px;border:0;color:inherit}
 @media(hover:none),(pointer:coarse){.oie-menu-chevron{opacity:1}}
 
 .oie-image-source{color:var(--oie-text);text-decoration:underline;text-underline-offset:2px}

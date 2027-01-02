@@ -152,28 +152,116 @@ window.OieRuntime.register('previews', life => {
     image.src=src;
     return image;
   }
+  function releaseSelection(){
+    const old=selection;
+    selection=null;
+    old?.controller.abort();
+    if(old?.url)URL.revokeObjectURL(old.url);
+  }
+  function selected(item){
+    return selection===item&&!life.signal.aborted&&item.engine===document.body.dataset.engineId;
+  }
+  async function prepareOriginal(item){
+    const response=await life.fetch(item.path,{credentials:'same-origin',redirect:'error',signal:item.controller.signal});
+    if(!response.ok)throw Error('image_download_failed');
+    const type=response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+    if(!['image/jpeg','image/png','image/gif'].includes(type))throw Error('image_type');
+    const name=window.OieRuntime.responseFilename(response,'image');
+    return window.OieRuntime.previewFile(response,name,type);
+  }
+  function canCopyImage(){
+    try{
+      return !!(navigator.clipboard?.write&&window.ClipboardItem&&
+        (!ClipboardItem.supports||ClipboardItem.supports('image/png')));
+    }catch{return false;}
+  }
+  function clipboardPNG(item){
+    if(item.file.type==='image/png')return item.file;
+    // Convert only for Copy. Limit the additional RGBA surface to 16 MiB.
+    const image=item.image;
+    const scale=Math.min(1,4096/Math.max(image.naturalWidth,image.naturalHeight),
+      Math.sqrt(4194304/(image.naturalWidth*image.naturalHeight)));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.floor(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.floor(image.naturalHeight*scale));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
+      canvas.width=canvas.height=0;
+      if(blob&&selected(item))resolve(blob);
+      else reject(Error('image_copy_failed'));
+    },'image/png'));
+  }
+  async function imageAction(action,button){
+    const item=selection,data=state(viewer),copy=viewer.dataset;
+    if(!item||!selected(item)||!dialog.open||data.viewerBusy||!currentSource())return;
+    if(action==='source'){
+      if(data.viewerTarget)window.OieNavigation.go(data.viewerTarget,{sourceMessage:true});
+      return;
+    }
+    if(!data.viewerReady||!item.file)return;
+    const {file}=item;
+    data.viewerBusy=true;
+    data.viewerFeedback='';
+    let message='';
+    try{
+      // These calls need the initiating user activation, even on WebKit.
+      if(action==='share'){
+        if(!window.OieRuntime.canShareFile(file))throw Error('unsupported');
+        await navigator.share({files:[file]});
+      }else if(action==='copy'){
+        const png=clipboardPNG(item);
+        // A denied write can leave the encoder promise without a consumer.
+        png.catch?.(()=>{});
+        await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+        message=copy.copied;
+      }else if(action==='save'){
+        // The native chooser accepts only a scoped BFF path. A blob download
+        // keeps iOS inside this dialog instead of opening the attachment viewer.
+        const desktop=!!window.OieDesktop?.saveFile;
+        const saved=await window.OieRuntime.saveFile(desktop?item.path:item.url,file.name,button);
+        message=saved?(desktop?copy.saved:copy.downloadStarted):copy.saveCancelled;
+      }
+    }catch(error){
+      if(action==='share')message=error.name==='AbortError'?copy.shareCancelled:copy.shareFailed;
+      else if(action==='copy')message=copy.copyFailed;
+      else message=error.name==='AbortError'?copy.saveCancelled:copy.saveFailed;
+    }finally{
+      if(selected(item)){
+        data.viewerBusy=false;
+        data.viewerFeedback=message;
+      }
+    }
+  }
+
   async function present(scope,force=false){
     const p=scope.dataset;
     const thumb=mediaPath(p.previewImage),file=detailsOnly?'':mediaPath(p.previewFile);
-    const key=[p.previewId,p.previewRevision,thumb,file,p.previewDownload,p.previewStatus].join(':');
+    const key=[p.previewId,p.previewRevision,thumb,file,p.previewName,p.previewDownload].join(':');
     if(!force&&selection?.key===key)return;
     const media=viewer.querySelector('gs-media-viewer');
     const viewport=media.querySelector('gs-media-viewport');
     const alt=p.previewTitle||labels.image||'';
     const sameItem=selection?.scope.dataset.previewId===p.previewId;
-    const next={key,scope};
+    releaseSelection();
+    const data=state(viewer);
+    data.viewerDetailsOnly=detailsOnly;
+    data.viewerReady=data.viewerBusy=data.viewerCanShare=false;
+    data.viewerCanCopy=!detailsOnly&&canCopyImage();
+    data.viewerFeedback=detailsOnly?'':viewer.dataset.preparing;
+    const path=file&&file+'?download='+encodeURIComponent(p.previewName||'image');
+    const next={key,scope,path,controller:new AbortController(),engine:document.body.dataset.engineId};
     selection=next;
     viewport.cancelInteraction?.();
     const showing=viewport.firstElementChild?.getAttribute('src');
-    const original=file&&file+'?original=1';
+
     // Keep the visible preview if the ready revision also replaces its thumbnail.
-    const keepPreview=sameItem&&original&&mediaPath(showing);
-    if(!keepPreview&&(!showing||showing!==thumb&&showing!==original)){
+    const keepPreview=sameItem&&file&&mediaPath(showing);
+    if(!keepPreview&&showing!==thumb){
       viewport.replaceChildren();
       if(thumb)viewport.append(imageFor(thumb,alt));
     }
     // Start the same-origin request alongside the optional controls.
-    const pending=original&&showing!==original?imageFor(original,alt):null;
+    const pending=file?prepareOriginal(next).catch(()=>null):null;
     const retry=()=>{
       const item=currentSource();
       if(selection!==next||!item)return;
@@ -191,7 +279,7 @@ window.OieRuntime.register('previews', life => {
     }
     next.retry=retry;
     feedback(labels.loading);
-    const active=()=>selection===next&&!life.signal.aborted;
+    const active=()=>selected(next);
     // A late custom-element upgrade can clear feedback when it observes
     // the thumbnail. Wait for both assets before reporting either failure.
     const assets=await Promise.allSettled([viewerAsset(viewer.dataset.styles,true),viewerAsset(viewer.dataset.script)]);
@@ -199,6 +287,7 @@ window.OieRuntime.register('previews', life => {
     if(!media.hasAttribute('data-loaded')){
       media.reset?.();
       if(assets.some(asset=>asset.status==='rejected')){
+        data.viewerFeedback=viewer.dataset.controlsFailed;
         feedback(viewer.dataset.controlsFailed,retry);
         return;
       }
@@ -208,14 +297,28 @@ window.OieRuntime.register('previews', life => {
     if(!file){
       const failed=next.error||p.previewDownload==='failed'&&!downloading.has(viewing);
       if(detailsOnly)feedback(thumb?'':labels.notDownloaded);
-      else if(failed)feedback(next.error||p.previewStatus||labels.failed,retry);
+      else if(failed){data.viewerFeedback=next.error||p.previewStatus||labels.failed;feedback(data.viewerFeedback,retry);}
       else feedback(labels.loading);
       return;
     }
-    if(!pending){feedback('');return;}
     feedback(labels.loading);
-    const ok=await viewport.replaceSource(pending,{preserveView:true});
-    if(active())feedback(ok?'':labels.failed,ok?null:retry);
+    const original=await pending;
+    if(!active())return;
+    if(original){
+      next.file=original;
+      next.url=URL.createObjectURL(original);
+      next.image=imageFor(next.url,alt);
+      const ok=await viewport.replaceSource(next.image,{preserveView:true});
+      if(!active())return;
+      data.viewerReady=true;
+      data.viewerCanShare=window.OieRuntime.canShareFile(original);
+      data.viewerCanCopy=ok&&canCopyImage();
+      data.viewerFeedback='';
+      data.viewerFilename=original.name;
+      if(ok){feedback('');return;}
+    }
+    data.viewerFeedback=labels.failed;
+    feedback(labels.failed,retry);
   }
   // Live fragments can replace the opener without changing the preview ID.
   const sourceChanges=new MutationObserver(()=>{
@@ -228,7 +331,7 @@ window.OieRuntime.register('previews', life => {
     selection.scope=item;
     updateViewer(item);
   });
-  life.cleanup(()=>{sourceChanges.disconnect();selection=null;});
+  life.cleanup(()=>{sourceChanges.disconnect();releaseSelection();});
 
   function updateViewer(scope) {
     if(!viewer)return;const data=state(viewer);if(!data)return;
@@ -237,10 +340,11 @@ window.OieRuntime.register('previews', life => {
     document.dispatchEvent(new CustomEvent('oie:viewer-source',{detail:{messageId:viewer.dataset.viewerMessageId}}));
     const identity=viewer.querySelector('[data-viewer-identity]');
     const sourceId=(contextOf(scope)?.id||'details')+':'+viewer.dataset.viewerMessageId;
-    if(identity&&identity.dataset.sourceId!==sourceId){
+    if(identity){
       const row=document.querySelector(`[data-message-id="${CSS.escape(viewer.dataset.viewerMessageId)}"]`);
       const template=(scope.closest('[data-shared-item],[data-favorite-source],[data-forward-preview]')||row)?.querySelector('[data-viewer-source]');
-      if(template){
+      data.viewerTarget=template?.dataset.viewerHref||'';
+      if(template&&identity.dataset.sourceId!==sourceId){
         const replace=()=>{for(const child of identity.children)window.Alpine?.destroyTree(child);identity.replaceChildren(template.content.cloneNode(true));for(const child of identity.children)window.Alpine?.initTree(child);};
         if(window.Alpine?.mutateDom)window.Alpine.mutateDom(replace);else replace();
         identity.dataset.sourceId=sourceId;
@@ -248,7 +352,7 @@ window.OieRuntime.register('previews', life => {
       }
     }
     data.viewerUrl=scope.dataset.previewUrl || '';
-    data.viewerFilename=scope.dataset.previewName || '';
+    data.viewerFilename=selection?.file?.name||scope.dataset.previewName||'';
     data.viewerMime=scope.dataset.previewMime || '';
     const size=Number(scope.dataset.previewSize);
     data.viewerSize=scope.dataset.previewSize && Number.isFinite(size)?new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit:'byte',unitDisplay:'long'}).format(size):'';
@@ -286,7 +390,7 @@ window.OieRuntime.register('previews', life => {
   function viewerClosed(){
     if(dialog.open)return;
     sourceChanges.disconnect();
-    selection=null;
+    releaseSelection();
     viewer.querySelector('gs-media-viewport').replaceChildren();
     const previous=viewing,origin=viewerOrigin,message=viewer.dataset.viewerMessageId;viewing='';
     if(state(viewer))state(viewer).viewerActive=false;
@@ -306,6 +410,8 @@ window.OieRuntime.register('previews', life => {
     life.on(dialog,'close',viewerClosed);
     life.on(media,'gs-media-dismiss',()=>dialog.close());
     life.on(media,'click',event=>{
+      const button=event.target.closest('[data-image-action]');
+      if(button){imageAction(button.dataset.imageAction,button);return;}
       if(media.dismiss)return;
       const action=event.target.closest('[data-viewer-action]')?.dataset.viewerAction;
       if(action==='close')dialog.close();
@@ -314,7 +420,7 @@ window.OieRuntime.register('previews', life => {
     life.on(dialog,'cancel',event=>{
       event.preventDefault();
       event.stopImmediatePropagation();
-      const info=viewer.querySelector('[data-viewer-info][aria-expanded=true]');
+      const info=viewer.querySelector(':is([data-viewer-info],[data-viewer-more])[aria-expanded=true]');
       if(info)info.click();
       else if(media.dismiss)media.dismiss('cancel');
       else dialog.close();
@@ -521,6 +627,7 @@ window.OieRuntime.register('previews', life => {
       if(feedback)feedback.textContent=message || '';
       if(viewing===id&&selection&&!detailsOnly&&selection.scope.dataset.previewRevision===revision){
         selection.error=message;
+        state(viewer).viewerFeedback=message;
         viewer.querySelector('gs-media-viewer').feedback?.(message,selection.retry);
       }
       return false;

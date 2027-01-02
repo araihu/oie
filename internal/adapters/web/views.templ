@@ -1426,7 +1426,7 @@ templ messageMenuTrigger(v view,id string){
 }
 templ viewerSource(v view,m messageView){
 {{ position := messageTimelineTime(m.Message) }}
-<template data-viewer-source={m.Id}>
+<template data-viewer-source={m.Id} data-viewer-href={v.infoSourceHref(m.Message)}>
 <div class="oie-viewer-source" data-viewer-source-id={m.Id}>
 @profileAvatar(v,m.AccountId,v.messageAvatarAddress(m),avatar.Config{Name:m.Sender.DisplayName,Initials:initials(m.Sender.DisplayName),Size:avatar.SizeXS,Border:true,BorderColor:v.messageAvatarBorder(m)})
 <div class="oie-viewer-sender"><strong title={m.Sender.DisplayName}>{m.Sender.DisplayName}</strong><time data-viewer-date datetime={position.Format("2006-01-02T15:04:05Z07:00")}>{position.Format("2006-01-02 15:04")}</time></div>
