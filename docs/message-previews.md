@@ -92,6 +92,24 @@ a single tap still waits for the reaction double-tap interval. Oiê schedules
 image activation on pointer release because touch browsers can omit the
 click immediately after a pull to dismiss.
 
+### Image actions
+
+The star belongs to the source message. Images in the same message share
+it. Go to message uses the same account, conversation and message route
+as the source card, including when opened from global media results.
+
+The viewer and the iOS attachment flow share a 32 MiB file reader and
+filename handling. The viewer uses one local object URL for display and
+browser downloads. This skips the iOS attachment interceptor. Desktop
+Save passes the scoped media URL to the native chooser. Closing or replacing
+the selection aborts the request, revokes the URL and discards late feedback.
+
+Share appears only when the device accepts the selected file. The tap
+starts sharing. Finishing a download never starts it. Copy writes PNG
+when supported. JPEG and GIF copies use a single frame with a limit of
+4,194,304 pixels and 4,096 pixels per side. Save and Share keep the
+original bytes, including animation. Cancelling leaves the zoom unchanged.
+
 ### Dependency verification
 
 | Upstream change | Commit | Go version pin |
@@ -105,6 +123,8 @@ Goshtoso mediaviewer and mediaviewport tests. The graph retained App Shells
 v0.1.9 and Charts v0.0.5. Move both pins to compatible releases when available.
 
 ### Local opening comparison
+
+These measurements cover the host viewer before the image actions were added.
 
 Five alternating cold Chromium contexts per build, 1280 × 850, same local
 fixture and retained 4800 × 3000 PNG, automatic downloads off. The table
