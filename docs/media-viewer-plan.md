@@ -20,6 +20,30 @@ Steps 1–5 establish the single-image experience. Steps 6–7 complete the
 first gallery milestone. Video, audio and document integration follow
 separately after the image experience is verified.
 
+## Publication order
+
+Use commit pseudo-versions for integration testing. Release the viewer in
+dependency order, after any shared gesture fixes from step 7.
+
+1. Integrate [Goshtoso #406](https://github.com/araihu/goshtoso/pull/406)
+   and verify [#407](https://github.com/araihu/goshtoso/pull/407) against
+   `main`. Publish Goshtoso first and verify the tag in an isolated Go
+   consumer with `GOWORK=off`.
+2. Update [Margo #123](https://github.com/araihu/margo/pull/123) to that
+   Goshtoso release. Recheck the browser and standalone image and Mermaid
+   cases against the published module before releasing Margo.
+3. Update Oiê to the released Goshtoso and Margo versions. Verify the
+   resolved graph with `GOWORK=off go list -m all`, regenerate affected
+   assets and rerun the viewer scenarios, `make check` and Required CI
+   on those pins before releasing Oiê. Align the
+   [manual and shortcuts](https://github.com/araihu/oie-site/pull/93)
+   with the version users can install.
+
+The Oiê integration covers [the viewer](https://github.com/araihu/oie/pull/139),
+[actions](https://github.com/araihu/oie/pull/140),
+[image context](https://github.com/araihu/oie/pull/142) and
+[gallery navigation](https://github.com/araihu/oie/pull/143).
+
 ## 1. Goshtoso · Extract the viewport and controls
 
 Start from [Margo's shared runtime](https://github.com/araihu/margo/blob/cad2306/assets/media-viewer.js)
